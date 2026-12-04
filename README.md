@@ -54,6 +54,7 @@ npm run preview    # serve the build
 - [Architecture](docs/ARCHITECTURE.md)
 - [Stakeholder proposal](docs/PROPOSAL.md)
 - [Supabase setup and deployment](docs/SUPABASE_SETUP.md)
+- [Agent handoff](HANDOFF.md)
 
 ## Live site and updates
 
