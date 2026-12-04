@@ -1,0 +1,47 @@
+{
+  "base": "http://localhost:5180/",
+  "width": 1440,
+  "height": 1000,
+  "steps": [
+    {
+      "tab": "Tasks",
+      "out": "C:\\Projects\\student-productivity\\shots\\qa-tasks.png",
+      "wait": 500
+    },
+    {
+      "tab": "Discover",
+      "out": "C:\\Projects\\student-productivity\\shots\\qa-discover.png",
+      "wait": 500
+    },
+    {
+      "tab": "Teams",
+      "out": "C:\\Projects\\student-productivity\\shots\\qa-teams.png",
+      "wait": 500
+    },
+    {
+      "tab": "Sprints",
+      "out": "C:\\Projects\\student-productivity\\shots\\qa-sprints.png",
+      "wait": 500
+    },
+    {
+      "tab": "Scoreboard",
+      "out": "C:\\Projects\\student-productivity\\shots\\qa-scores.png",
+      "wait": 500
+    },
+    {
+      "tab": "Profile",
+      "out": "C:\\Projects\\student-productivity\\shots\\qa-profile.png",
+      "wait": 500
+    },
+    {
+      "tab": "Notifications",
+      "out": "C:\\Projects\\student-productivity\\shots\\qa-alerts.png",
+      "wait": 500
+    },
+    {
+      "tab": "Admin",
+      "out": "C:\\Projects\\student-productivity\\shots\\qa-admin.png",
+      "wait": 500
+    }
+  ]
+}

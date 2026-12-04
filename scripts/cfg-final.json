@@ -1,0 +1,27 @@
+{
+  "base": "http://localhost:5180/",
+  "width": 1440,
+  "height": 1000,
+  "steps": [
+    {
+      "tab": "Overview",
+      "out": "C:\\Projects\\student-productivity\\shots\\final-overview.png",
+      "wait": 900
+    },
+    {
+      "tab": "Discover",
+      "out": "C:\\Projects\\student-productivity\\shots\\final-discover.png",
+      "wait": 900
+    },
+    {
+      "tab": "Team",
+      "out": "C:\\Projects\\student-productivity\\shots\\final-team.png",
+      "wait": 900
+    },
+    {
+      "tab": "Admin",
+      "out": "C:\\Projects\\student-productivity\\shots\\final-admin.png",
+      "wait": 900
+    }
+  ]
+}
