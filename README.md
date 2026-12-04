@@ -61,7 +61,7 @@ npm run preview    # serve the build
 - Repository: https://github.com/Eli-Mira/novara-platform
 - Live site: https://eli-mira.github.io/novara-platform/
 
-Every push to `main` rebuilds and deploys the Vite site through `.github/workflows/deploy.yml`. The workflow runs the tests, respects the Pages base path, and copies `index.html` to `404.html` for direct links. No dashboard or secrets are exposed; the client uses the demo adapter unless Supabase environment variables are provided at build time.
+Every push to `main` or an `agent/*` branch rebuilds and deploys the Vite site through `.github/workflows/deploy.yml`. The workflow runs the tests, respects the Pages base path, and copies `index.html` to `404.html` for direct links. No dashboard or secrets are exposed; the client uses the demo adapter unless Supabase environment variables are provided at build time.
 
 ## Free deployment
 
