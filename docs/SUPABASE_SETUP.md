@@ -92,6 +92,25 @@ select public.adjust_score(auth.uid(), 10, 'testing');
 
 Expected: the select is filtered; both writes are rejected. The ledger is writable only through triggers and security-definer functions.
 
+### Static verification (this checkout has no Supabase project linked)
+
+Every table with RLS enabled in `0001_init.sql` (20 tables, 51 policies including the two storage policies) has at least one policy, and none is disabled. Current `tasks` / `task_comments` matrix:
+
+| Action | Member | Lead |
+|---|---|---|
+| Read | own team | own team |
+| Create | own team, `created_by = self`, not `done` | same |
+| Update | own task or assigned to them | any task in team |
+| Delete | — | any task in team |
+| Comment | own team, `author_id = self` | own team |
+
+Two policy fixes came out of that check:
+
+- `tasks create` used to require `assignee_id = auth.uid()` for non-leads. That blocked the normal teammate-assignment flow the UI supports; the update policy already allowed reassignment. Create no longer has the self-assignee condition.
+- `reviews lead write` / `reviews lead update` used to allow any lead to write on any team's submission. Both now require the submission's sprint to belong to the caller's team.
+
+This is schema/static verification, not a live two-user test. Run the checks above against a real project before inviting students.
+
 ## 6. Storage
 
 The migration creates a private bucket named evidence. Object keys must start with the team uuid, for example:

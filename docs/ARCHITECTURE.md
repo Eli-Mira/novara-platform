@@ -14,8 +14,12 @@ permissions, validation, rate limit)
         ▼
 AuthContext + demoStore            data access
         │
-        ├── localStorage demo adapter (today)
-        └── Supabase Postgres + Auth + Storage (production blueprint)
+        ├── taskRepository         tasks + comments, one interface
+        │     ├── LocalTaskRepository        (demo localStorage)
+        │     └── SupabaseTaskRepository     (Postgres + RLS)
+        └── other slices (ideas, sprints, retros, scores)
+              ├── localStorage demo adapter
+              └── Supabase Postgres + Auth + Storage (production blueprint)
 ~~~
 
 ### Presentation
@@ -34,6 +38,7 @@ AuthContext + demoStore            data access
 ### Data
 - src/context/AuthContext.tsx — demo or Supabase auth, profile persistence.
 - src/lib/demoStore.ts — seeded local state and normalization.
+- src/lib/taskRepository.ts — the single task data path. `TaskRepository` abstracts list/save/delete; `SupabaseTaskRepository` maps rows, upserts changed tasks, and syncs added/removed comments. In Supabase mode only task and comment rows persist; audit and notifications stay in the demo blob until their slices move.
 - supabase/migrations/0001_init.sql — production schema, policies, functions, triggers.
 
 ## 2. Why scores are computed from a ledger
@@ -176,6 +181,7 @@ Vitest covers the rules that are expensive to get wrong:
 - src/lib/permissions.test.ts — role matrix, self-approval, no-removal policy.
 - src/lib/validation.test.ts — sanitization, duplicate ideas, unsafe links, date ranges.
 - src/lib/rateLimit.test.ts — burst limits, reset windows, key isolation.
+- src/lib/taskRepository.test.ts — row mapping, demo round-trip, and the Supabase upsert/comment sync path.
 
 Commands:
 
@@ -199,7 +205,8 @@ Free-tier guardrails: row limits on reports, pagination for the ledger, 5 MB evi
 ## 11. Known limitations
 
 - The demo adapter persists only in the browser. Clearing site data resets it.
-- Supabase persistence is specified and migrated but not yet connected to every UI handler. Auth and profile already support Supabase when env keys exist.
+- Task persistence is connected through the repository seam; other slices (ideas, sprints, retros, scores) still use the demo adapter.
+- Supabase task writes are best-effort: the board updates only after the upsert succeeds, and failures log to the console with the previous board intact.
 - There is no file picker yet; evidence is text plus a link. The storage bucket and policy are ready.
 - Email digests, ICS, PDF export, and SSO are post-MVP.
 - Rate limiting is in-process in the demo. Use a durable store before exposing public writes.

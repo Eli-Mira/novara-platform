@@ -473,8 +473,7 @@ create policy "projects write lead" on public.projects for insert to authenticat
 create policy "tasks read team" on public.tasks for select to authenticated
   using (team_id = public.current_team() or public.is_admin());
 create policy "tasks create" on public.tasks for insert to authenticated
-  with check (team_id = public.current_team() and created_by = auth.uid()
-    and (public.is_lead() or assignee_id = auth.uid() or assignee_id is null) and status <> 'done');
+  with check (team_id = public.current_team() and created_by = auth.uid() and status <> 'done');
 create policy "tasks update own or lead" on public.tasks for update to authenticated
   using (team_id = public.current_team() and (public.is_lead() or created_by = auth.uid() or assignee_id = auth.uid()))
   with check (team_id = public.current_team());
@@ -518,9 +517,14 @@ create policy "reviews read team" on public.sprint_reviews for select to authent
   using (exists (select 1 from public.sprint_submissions sub join public.sprints s on s.id = sub.sprint_id
     where sub.id = submission_id and s.team_id = public.current_team()));
 create policy "reviews lead write" on public.sprint_reviews for insert to authenticated
-  with check (public.is_lead() and reviewed_by = auth.uid());
+  with check (public.is_lead() and reviewed_by = auth.uid()
+    and exists (select 1 from public.sprint_submissions sub join public.sprints s on s.id = sub.sprint_id
+      where sub.id = submission_id and s.team_id = public.current_team()));
 create policy "reviews lead update" on public.sprint_reviews for update to authenticated
-  using (public.is_lead()) with check (public.is_lead());
+  using (public.is_lead() and exists (select 1 from public.sprint_submissions sub join public.sprints s on s.id = sub.sprint_id
+    where sub.id = submission_id and s.team_id = public.current_team()))
+  with check (public.is_lead() and exists (select 1 from public.sprint_submissions sub join public.sprints s on s.id = sub.sprint_id
+    where sub.id = submission_id and s.team_id = public.current_team()));
 
 create policy "roadmaps own" on public.roadmaps for all to authenticated
   using (owner_id = auth.uid() or public.is_admin()) with check (owner_id = auth.uid());

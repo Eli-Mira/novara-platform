@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { loadDemo, saveDemo, uid } from '../lib/demoStore';
 import type { DemoState } from '../lib/demoStore';
+import { createTaskRepository } from '../lib/taskRepository';
+import { supabase as supabaseClient } from '../lib/supabase';
 import type { Announcement, AppNotification, AuditEntry, Idea, PortfolioItem, Profile, Retro, Roadmap, Sprint, SprintSubmission, Task, TaskStatus } from '../types';
 import { initials, teamMembers } from '../lib/ui';
 import { pointsFor, relativeTime, rewardFor } from '../lib/score';
@@ -99,6 +101,28 @@ export default function Dashboard() {
     [state.users, profile],
   );
 
+  const repo = useMemo(
+    () =>
+      mode === 'supabase' && supabaseClient
+        ? createTaskRepository({ mode: 'supabase', supabase: supabaseClient, userId: profile?.id ?? 'guest' })
+        : createTaskRepository({ mode: 'demo' }),
+    [mode, profile?.id],
+  );
+
+  useEffect(() => {
+    if (mode !== 'supabase') return;
+    let alive = true;
+    repo
+      .listTasks()
+      .then((tasks) => {
+        if (alive) setState((current) => ({ ...current, tasks }));
+      })
+      .catch((error) => console.error('Task load failed', error));
+    return () => {
+      alive = false;
+    };
+  }, [mode, repo]);
+
   if (!profile) return null;
 
   const canReview = profile.role === 'admin' || profile.role === 'lead';
@@ -111,6 +135,10 @@ export default function Dashboard() {
   function commit(next: DemoState) {
     saveDemo(next);
     setState(next);
+  }
+
+  function commitTasks(next: DemoState) {
+    repo.saveTasks(next).then(setState).catch((error) => console.error('Task save failed', error));
   }
 
   function notify(userId: string, title: string, body: string, kind: AppNotification['kind']) {
@@ -168,7 +196,7 @@ export default function Dashboard() {
     if (assignee && assignee.id !== profile!.id) {
       notifications.unshift(notify(assignee.id, 'A task was assigned to you', task.title + ' · due ' + (task.dueDate ?? 'no date'), 'review'));
     }
-    commit({ ...state, tasks: [task, ...state.tasks], notifications });
+    commitTasks({ ...state, tasks: [task, ...state.tasks], notifications });
   }
 
   function updateTask(id: string, patch: Partial<Task>) {
@@ -238,12 +266,13 @@ export default function Dashboard() {
       notifications.unshift(notify(profile!.id, 'Submitted for review', original.title + ' is waiting on another reviewer. Points are awarded after review.', 'review'));
     }
 
-    commit({ ...state, tasks, audit, notifications });
+    commitTasks({ ...state, tasks, audit, notifications });
     if (selected?.id === id) setSelected(updated);
   }
 
   function deleteTask(id: string) {
-    commit({ ...state, tasks: state.tasks.filter((task) => task.id !== id) });
+    const next = { ...state, tasks: state.tasks.filter((task) => task.id !== id) };
+    repo.deleteTask(id, next).then(setState).catch((error) => console.error('Task delete failed', error));
     if (selected?.id === id) setSelected(null);
   }
 

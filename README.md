@@ -17,13 +17,13 @@ Open the local URL and choose **Fill demo admin credentials**, then **Sign in**.
 | Alex | alex@novara.local | Member |
 | Lina | lina@novara.local | Lead |
 
-Demo projects, tasks, ideas, retros, and scores persist to `localStorage` under `novara_demo_v3`. Authentication and profiles switch to Supabase when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are present; without them, Novara stays fully usable offline.
+Demo projects, ideas, retros, and scores persist to `localStorage` under `novara_demo_v3`. Tasks read and write through `src/lib/taskRepository.ts`: the Supabase adapter when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are present, otherwise the local demo adapter. Without them, Novara stays fully usable offline.
 
 ## Scripts
 
 ```bash
 npm run dev        # local development
-npm test        # 42 unit tests
+npm test        # 49 unit tests
 npm run build      # production build
 npm run preview    # serve the build
 ```
