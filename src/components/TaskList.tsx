@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { Profile, Recurrence, Task, TaskPriority, TaskStatus } from '../types';
+import type { Profile, Rating, Recurrence, Task, TaskPriority, TaskStatus } from '../types';
+import { DIFFICULTY_LABELS, EFFORT_LABELS, rewardFor, UNIQUENESS_LABELS } from '../lib/score';
 import { dueLabel, initials, priorityRank } from '../lib/ui';
 import { ValidationError, validateTask } from '../lib/validation';
 
@@ -11,7 +12,13 @@ export interface TaskDraft {
   dueDate: string;
   tags: string;
   recurrence: Recurrence;
+  difficulty: Rating;
+  effort: Rating;
+  uniqueness: Rating;
+  githubRepoUrl: string;
 }
+
+const RATINGS: Rating[] = [1, 2, 3, 4, 5];
 
 const columns: { id: TaskStatus; label: string; hint: string }[] = [
   { id: 'todo', label: 'To do', hint: 'Ready to pick up' },
@@ -29,6 +36,10 @@ const empty: TaskDraft = {
   dueDate: '',
   tags: '',
   recurrence: 'none',
+  difficulty: 3,
+  effort: 3,
+  uniqueness: 2,
+  githubRepoUrl: '',
 };
 
 export default function TaskList({
@@ -75,22 +86,46 @@ export default function TaskList({
   }, [tasks, query, owner, mine, profile.id]);
 
   function submit(event: FormEvent) {
- event.preventDefault();
- try {
- const clean = validateTask({ ...draft, tags: draft.tags.split(',') });
- onCreate({
- ...draft,
- title: clean.title,
- description: clean.description ?? '',
- tags: (clean.tags ?? []).join(', '),
- });
- setError(null);
- setDraft(empty);
- setOpen(false);
- } catch (err) {
- setError(err instanceof ValidationError ? Object.values(err.fields)[0] ?? err.message : 'Check the form and try again.');
- }
- }
+    event.preventDefault();
+    try {
+      const clean = validateTask({ ...draft, tags: draft.tags.split(',') });
+      onCreate({
+        ...draft,
+        title: clean.title,
+        description: clean.description ?? '',
+        tags: (clean.tags ?? []).join(', '),
+        githubRepoUrl: clean.githubRepoUrl ?? '',
+      });
+      setError(null);
+      setDraft(empty);
+      setOpen(false);
+    } catch (err) {
+      setError(err instanceof ValidationError ? Object.values(err.fields)[0] ?? err.message : 'Check the form and try again.');
+    }
+  }
+
+  const estimatedReward = rewardFor(
+    {
+      id: 'preview',
+      projectId: 'p-1',
+      title: draft.title || 'Task',
+      description: draft.description,
+      status: 'review',
+      priority: draft.priority,
+      createdBy: profile.id,
+      createdAt: '',
+      updatedAt: '',
+      tags: [],
+      recurrence: draft.recurrence,
+      difficulty: draft.difficulty,
+      effort: draft.effort,
+      uniqueness: draft.uniqueness,
+      githubRepoUrl: draft.githubRepoUrl || undefined,
+      evidence: 'proof',
+      comments: [],
+    },
+    true,
+  );
 
   return (
     <section className="panel board-panel">
@@ -150,9 +185,11 @@ export default function TaskList({
  <h3>{task.title}</h3>
  {task.description && <p>{task.description}</p>}
  </button>
- {task.tags.length > 0 && (
+ {(task.tags.length > 0 || task.difficulty || task.githubRepoUrl) && (
  <div className="tag-row">
- {task.tags.slice(0, 3).map((tag) => <span className="tag" key={tag}>{tag}</span>)}
+ {task.difficulty && <span className="tag">D{task.difficulty} · E{task.effort ?? 3} · U{task.uniqueness ?? 2}</span>}
+ {task.githubRepoUrl && <span className="tag">GitHub ✓</span>}
+ {task.tags.slice(0, 2).map((tag) => <span className="tag" key={tag}>{tag}</span>)}
  </div>
  )}
  <div className="task-foot">
@@ -241,10 +278,39 @@ export default function TaskList({
                   </select>
                 </div>
               </div>
-              <div className="field">
-                <label htmlFor="task-tags">Tags</label>
-                <input id="task-tags" value={draft.tags} onChange={(event) => setDraft({ ...draft, tags: event.target.value })} placeholder="design, react, research" maxLength={240} />
+              <div className="rating-grid">
+                <div className="field">
+                  <label htmlFor="task-difficulty">Difficulty</label>
+                  <select id="task-difficulty" value={draft.difficulty} onChange={(event) => setDraft({ ...draft, difficulty: Number(event.target.value) as Rating })}>
+                    {RATINGS.map((value) => <option key={value} value={value}>{value} · {DIFFICULTY_LABELS[value]}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="task-effort">Effort</label>
+                  <select id="task-effort" value={draft.effort} onChange={(event) => setDraft({ ...draft, effort: Number(event.target.value) as Rating })}>
+                    {RATINGS.map((value) => <option key={value} value={value}>{value} · {EFFORT_LABELS[value]}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="task-uniqueness">Uniqueness</label>
+                  <select id="task-uniqueness" value={draft.uniqueness} onChange={(event) => setDraft({ ...draft, uniqueness: Number(event.target.value) as Rating })}>
+                    {RATINGS.map((value) => <option key={value} value={value}>{value} · {UNIQUENESS_LABELS[value]}</option>)}
+                  </select>
+                </div>
               </div>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="task-tags">Tags</label>
+                  <input id="task-tags" value={draft.tags} onChange={(event) => setDraft({ ...draft, tags: event.target.value })} placeholder="design, react, research" maxLength={240} />
+                </div>
+                <div className="field">
+                  <label htmlFor="task-gh">GitHub repo / PR URL (+4 proof)</label>
+                  <input id="task-gh" type="url" value={draft.githubRepoUrl} onChange={(event) => setDraft({ ...draft, githubRepoUrl: event.target.value })} placeholder="https://github.com/you/repo" maxLength={300} />
+                </div>
+              </div>
+              <p className="hint" style={{ marginBottom: 12 }}>
+                Estimated verified reward: <strong>+{estimatedReward.total} pts</strong> ({estimatedReward.reason})
+              </p>
               <div className="modal-actions">
                 <button className="btn ghost" type="button" onClick={() => setOpen(false)}>Cancel</button>
                 <button className="btn gold" type="submit" disabled={!draft.title.trim()}>Create task</button>

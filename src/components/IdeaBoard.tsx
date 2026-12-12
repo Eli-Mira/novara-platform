@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { Idea, Profile } from '../types';
+import type { Idea, IdeaApplication, Profile } from '../types';
 import { initials } from '../lib/ui';
-import { cleanText, ValidationError, validateIdea } from '../lib/validation';
+import { cleanText, ValidationError, validateIdea, validateIdeaApplication } from '../lib/validation';
 
 export interface IdeaDraft {
   title: string;
@@ -21,15 +21,22 @@ export default function IdeaBoard({
   onVote,
   onCreate,
   onStatus,
+  onApply,
+  onDecideApplication,
 }: {
   ideas: Idea[];
   profile: Profile;
   onVote: (id: string) => void;
   onCreate: (draft: IdeaDraft) => void;
   onStatus: (id: string, status: Idea['status']) => void;
+  onApply: (ideaId: string, draft: { role: string; note: string }) => void;
+  onDecideApplication: (ideaId: string, applicationId: string, status: IdeaApplication['status']) => void;
 }) {
   const [open, setOpen] = useState(false);
- const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [applyingTo, setApplyingTo] = useState<string | null>(null);
+  const [appDraft, setAppDraft] = useState({ role: '', note: '' });
+  const [appError, setAppError] = useState<string | null>(null);
   const [draft, setDraft] = useState<IdeaDraft>(empty);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
@@ -149,17 +156,94 @@ export default function IdeaBoard({
                   <span className="avatar xs">{initials(idea.authorName)}</span>
                   <span>{idea.authorName}</span>
                 </span>
-                {canCurate ? (
-                  <select aria-label={'Status for ' + idea.title} value={idea.status} onChange={(event) => onStatus(idea.id, event.target.value as Idea['status'])}>
-                    <option value="new">New</option>
-                    <option value="exploring">Exploring</option>
-                    <option value="planned">Planned</option>
-                    <option value="parked">Parked</option>
-                  </select>
-                ) : (
-                  <span className={'status-dot status-' + idea.status}>{idea.status}</span>
-                )}
+                <div className="row">
+                  {idea.authorId !== profile.id && !(idea.applications ?? []).some((app) => app.applicantId === profile.id) && (
+                    <button
+                      className="btn ghost small"
+                      type="button"
+                      onClick={() => {
+                        setApplyingTo(applyingTo === idea.id ? null : idea.id);
+                        setAppError(null);
+                      }}
+                    >
+                      {applyingTo === idea.id ? 'Close' : 'Apply to join'}
+                    </button>
+                  )}
+                  {canCurate ? (
+                    <select aria-label={'Status for ' + idea.title} value={idea.status} onChange={(event) => onStatus(idea.id, event.target.value as Idea['status'])}>
+                      <option value="new">New</option>
+                      <option value="exploring">Exploring</option>
+                      <option value="planned">Planned</option>
+                      <option value="parked">Parked</option>
+                    </select>
+                  ) : (
+                    <span className={'status-dot status-' + idea.status}>{idea.status}</span>
+                  )}
+                </div>
               </div>
+
+              {applyingTo === idea.id && (
+                <form
+                  className="apply-inline"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    try {
+                      validateIdeaApplication(appDraft);
+                      onApply(idea.id, { role: cleanText(appDraft.role, 80), note: cleanText(appDraft.note, 600) });
+                      setAppDraft({ role: '', note: '' });
+                      setApplyingTo(null);
+                      setAppError(null);
+                    } catch (err) {
+                      setAppError(err instanceof ValidationError ? Object.values(err.fields)[0] ?? err.message : 'Check your application.');
+                    }
+                  }}
+                >
+                  {appError && <div className="field-error" role="alert">{appError}</div>}
+                  <input
+                    aria-label="Role you want to play"
+                    value={appDraft.role}
+                    onChange={(event) => setAppDraft({ ...appDraft, role: event.target.value })}
+                    placeholder="Role (e.g. Frontend, ML, Growth)"
+                    maxLength={80}
+                    required
+                  />
+                  <textarea
+                    aria-label="Short pitch note"
+                    rows={2}
+                    value={appDraft.note}
+                    onChange={(event) => setAppDraft({ ...appDraft, note: event.target.value })}
+                    placeholder="What specific slice can you ship in week one?"
+                    maxLength={600}
+                    required
+                  />
+                  <button className="btn gold small" type="submit">Send application</button>
+                </form>
+              )}
+
+              {(idea.applications ?? []).length > 0 && (
+                <div className="idea-apps">
+                  <span className="tiny muted">{(idea.applications ?? []).length} application{(idea.applications ?? []).length > 1 ? 's' : ''}</span>
+                  {(idea.applications ?? []).map((app) => {
+                    const canDecide = canCurate || idea.authorId === profile.id;
+                    return (
+                      <div className="idea-app-row" key={app.id}>
+                        <div>
+                          <strong>{app.applicantName}</strong> <span className="tiny muted">· {app.role}</span>
+                          <p className="tiny muted">{app.note}</p>
+                        </div>
+                        {canDecide && app.status === 'pending' ? (
+                          <div className="row">
+                            <button className="btn gold small" type="button" onClick={() => onDecideApplication(idea.id, app.id, 'accepted')}>Accept</button>
+                            <button className="btn ghost small" type="button" onClick={() => onDecideApplication(idea.id, app.id, 'declined')}>Decline</button>
+                          </div>
+                        ) : (
+                          <span className="pill">{app.status}</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </article>
           );
         })}

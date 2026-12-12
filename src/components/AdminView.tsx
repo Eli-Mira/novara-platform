@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import type { AuditEntry, Profile, Task } from '../types';
+import type { AuditEntry, Profile, SupportCase, Task } from '../types';
 import { completionRate, pointsFor, relativeTime, streakFor } from '../lib/score';
 import { initials } from '../lib/ui';
 
@@ -10,7 +10,9 @@ export default function AdminView({
   members,
   tasks,
   audit,
+  supportCases,
   onCheckIn,
+  onResolveCase,
   onAdjust,
   onExport,
 }: {
@@ -18,12 +20,15 @@ export default function AdminView({
   members: Profile[];
   tasks: Task[];
   audit: AuditEntry[];
+  supportCases: SupportCase[];
   onCheckIn: (member: Profile, note: string) => void;
+  onResolveCase: (id: string, status: SupportCase['status'], resolution: string) => void;
   onAdjust: (member: Profile, delta: number, reason: string) => void;
   onExport: () => void;
 }) {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [note, setNote] = useState<Record<string, string>>({});
+  const [resolutions, setResolutions] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<string[]>([]);
   const [adjustFor, setAdjustFor] = useState(members[1]?.id ?? members[0]?.id ?? '');
   const [delta, setDelta] = useState('5');
@@ -75,7 +80,7 @@ export default function AdminView({
       <div className="admin-tabs" role="tablist" aria-label="Admin sections">
         {[
           { id: 'overview' as const, label: 'Overview' },
-          { id: 'support' as const, label: 'Support', count: support.length },
+          { id: 'support' as const, label: 'Support & Appeals', count: support.length + supportCases.filter((item) => item.status !== 'resolved').length },
           { id: 'audit' as const, label: 'Audit log', count: audit.length },
         ].map((item) => (
           <button
@@ -206,6 +211,58 @@ export default function AdminView({
           </section>
 
           <aside className="stack">
+            <section className="panel">
+              <div className="row between">
+                <h2 className="serif">Student appeals &amp; help</h2>
+                <span className="tiny muted">{supportCases.filter((item) => item.status !== 'resolved').length} open</span>
+              </div>
+              {supportCases.length === 0 ? (
+                <p className="small muted">No student cases submitted yet.</p>
+              ) : (
+                <div className="support-loop" style={{ marginTop: 10 }}>
+                  {supportCases.map((item) => (
+                    <div className="support-card" key={item.id}>
+                      <div className="row between">
+                        <strong>{item.subject}</strong>
+                        <span className="pill">{item.status.replace('_', ' ')}</span>
+                      </div>
+                      <p className="tiny muted">{item.authorName} · {item.kind.replace('_', ' ')} · {relativeTime(item.createdAt)}</p>
+                      <p className="small">{item.details}</p>
+                      {item.status !== 'resolved' ? (
+                        <>
+                          <input
+                            aria-label={'Resolution note for ' + item.subject}
+                            value={resolutions[item.id] ?? ''}
+                            onChange={(event) => setResolutions((prev) => ({ ...prev, [item.id]: event.target.value }))}
+                            placeholder="Write the decision or coaching note..."
+                          />
+                          <div className="row">
+                            <button
+                              className="btn ghost small"
+                              type="button"
+                              onClick={() => onResolveCase(item.id, 'in_review', (resolutions[item.id] ?? '').trim() || 'Under review.')}
+                            >
+                              Mark in review
+                            </button>
+                            <button
+                              className="btn gold small"
+                              type="button"
+                              disabled={!(resolutions[item.id] ?? '').trim()}
+                              onClick={() => onResolveCase(item.id, 'resolved', (resolutions[item.id] ?? '').trim())}
+                            >
+                              Resolve case
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="hint">Resolved by {item.resolvedBy}: {item.resolution}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
             <section className="panel">
               <h2 className="serif">Adjust a score</h2>
               <p className="small muted">Every adjustment needs a reason and appears in the public ledger. Negative adjustments require the same review.</p>

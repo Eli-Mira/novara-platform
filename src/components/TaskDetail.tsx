@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { Profile, Task } from '../types';
+import type { Profile, Rating, Task } from '../types';
 import { initials, shortDate } from '../lib/ui';
-import { relativeTime } from '../lib/score';
+import { DIFFICULTY_LABELS, EFFORT_LABELS, relativeTime, rewardFor, UNIQUENESS_LABELS } from '../lib/score';
+import { validGitHubUrl } from '../lib/validation';
+
+const RATINGS: Rating[] = [1, 2, 3, 4, 5];
 
 export default function TaskDetail({
   task,
@@ -18,7 +21,10 @@ export default function TaskDetail({
 }) {
   const [comment, setComment] = useState('');
   const [evidence, setEvidence] = useState(task.evidence ?? '');
+  const [githubRepoUrl, setGithubRepoUrl] = useState(task.githubRepoUrl ?? '');
+  const [ghError, setGhError] = useState<string | null>(null);
   const canReview = profile.role === 'admin' || profile.role === 'lead';
+  const reward = rewardFor({ ...task, evidence: evidence.trim() || task.evidence, githubRepoUrl: githubRepoUrl.trim() || undefined }, true);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -44,9 +50,31 @@ export default function TaskDetail({
           <span>{task.status.replace('_', ' ')}</span>
           <span>{task.dueDate ? 'Due ' + shortDate(task.dueDate) : 'No due date'}</span>
           {task.recurrence !== 'none' && <span>Repeats {task.recurrence}</span>}
+          <span className="pill gold-pill">Est. +{reward.total} pts</span>
         </div>
 
         <p className="detail-desc">{task.description || 'No definition of done yet. Add one so a reviewer knows what to check.'}</p>
+
+        <div className="rating-grid" style={{ marginBottom: 16 }}>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="detail-diff">Difficulty</label>
+            <select id="detail-diff" value={task.difficulty ?? 3} onChange={(event) => onPatch({ difficulty: Number(event.target.value) as Rating })}>
+              {RATINGS.map((v) => <option key={v} value={v}>{v} · {DIFFICULTY_LABELS[v]}</option>)}
+            </select>
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="detail-effort">Effort</label>
+            <select id="detail-effort" value={task.effort ?? 3} onChange={(event) => onPatch({ effort: Number(event.target.value) as Rating })}>
+              {RATINGS.map((v) => <option key={v} value={v}>{v} · {EFFORT_LABELS[v]}</option>)}
+            </select>
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="detail-unique">Uniqueness</label>
+            <select id="detail-unique" value={task.uniqueness ?? 2} onChange={(event) => onPatch({ uniqueness: Number(event.target.value) as Rating })}>
+              {RATINGS.map((v) => <option key={v} value={v}>{v} · {UNIQUENESS_LABELS[v]}</option>)}
+            </select>
+          </div>
+        </div>
 
         <div className="detail-grid">
           <div>
@@ -67,16 +95,43 @@ export default function TaskDetail({
         </div>
 
         <div className="field">
+          <label htmlFor="task-github-url">GitHub repository or PR URL (+4 verified proof)</label>
+          <input
+            id="task-github-url"
+            type="url"
+            maxLength={300}
+            value={githubRepoUrl}
+            onChange={(event) => { setGithubRepoUrl(event.target.value); setGhError(null); }}
+            placeholder="https://github.com/you/project/pull/12"
+          />
+          {ghError && <div className="field-error" role="alert">{ghError}</div>}
+        </div>
+
+        <div className="field">
           <label htmlFor="task-evidence">Evidence or submission note</label>
           <textarea
             id="task-evidence" maxLength={600}
             value={evidence}
             onChange={(event) => setEvidence(event.target.value)}
-            placeholder="Link the PR, screenshot, report, or describe what changed. Evidence earns +3 points when reviewed."
+            placeholder="Link the PR, screenshot, test count, or describe what changed. Evidence earns +3 points when reviewed."
           />
           <div className="row between" style={{ marginTop: 8 }}>
-            <span className="hint">Visible to your team. Do not paste secrets.</span>
-            <button className="btn ghost small" type="button" onClick={() => onPatch({ evidence: evidence.trim() })}>Save evidence</button>
+            <span className="hint">{reward.reason}</span>
+            <button
+              className="btn ghost small"
+              type="button"
+              onClick={() => {
+                const cleanUrl = githubRepoUrl.trim();
+                if (cleanUrl && !validGitHubUrl(cleanUrl)) {
+                  setGhError('Use a valid https://github.com/... link.');
+                  return;
+                }
+                setGhError(null);
+                onPatch({ evidence: evidence.trim(), githubRepoUrl: cleanUrl || undefined });
+              }}
+            >
+              Save evidence
+            </button>
           </div>
         </div>
 

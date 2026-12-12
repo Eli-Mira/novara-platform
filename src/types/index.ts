@@ -3,6 +3,8 @@ export type Role = 'admin' | 'lead' | 'member';
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'blocked';
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+export type Rating = 1 | 2 | 3 | 4 | 5;
+export type SprintFormat = 'light' | 'deep' | 'review';
 
 export interface Profile {
   id: string;
@@ -17,6 +19,9 @@ export interface Profile {
   headline?: string;
   skills?: string[];
   goals?: string;
+  githubHandle?: string;
+  githubConnectedAt?: string;
+  githubRepos?: string[];
 }
 
 export interface Project {
@@ -51,9 +56,25 @@ export interface Task {
   updatedAt: string;
   tags: string[];
   recurrence: Recurrence;
+  difficulty?: Rating;
+  effort?: Rating;
+  uniqueness?: Rating;
+  githubRepoUrl?: string;
   evidence?: string;
   completedAt?: string;
   comments: Comment[];
+}
+
+export interface IdeaApplication {
+  id: string;
+  ideaId: string;
+  applicantId: string;
+  applicantName: string;
+  applicantMajor?: string;
+  role: string;
+  note: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: string;
 }
 
 export interface Idea {
@@ -70,6 +91,7 @@ export interface Idea {
   category: string;
   major: string;
   skills: string[];
+  applications?: IdeaApplication[];
 }
 
 export type AuditAction =
@@ -114,7 +136,7 @@ export interface Announcement {
   createdAt: string;
 }
 
-/* ---------- Nova features ---------- */
+/* ---------- Hackathons & growth ---------- */
 
 export interface ReviewLine {
   id: string;
@@ -129,6 +151,9 @@ export interface SprintReview {
   lines: ReviewLine[];
   strengths: string[];
   focusNext: string[];
+  studyNotes?: string[];
+  tier?: 'breakthrough' | 'strong' | 'solid' | 'developing';
+  pointsAwarded?: number;
   publishedBy?: string;
   publishedAt?: string;
 }
@@ -140,20 +165,49 @@ export interface SprintSubmission {
   summary: string;
   evidence: string;
   demoUrl?: string;
+  githubUrl?: string;
+  outcome?: string;
+  lessons?: string;
+  nextAction?: string;
+  difficulty?: Rating;
+  effort?: Rating;
+  uniqueness?: Rating;
   createdAt: string;
   review?: SprintReview;
+}
+
+export interface SprintChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
 }
 
 export interface Sprint {
   id: string;
   name: string;
   theme: string;
+  format?: SprintFormat;
   startAt: string;
   endAt: string;
   status: 'upcoming' | 'live' | 'review' | 'closed';
   joinCode: string;
   runMode: boolean;
+  checklist?: SprintChecklistItem[];
   submissions: SprintSubmission[];
+}
+
+export interface SupportCase {
+  id: string;
+  authorId: string;
+  authorName: string;
+  kind: 'help' | 'score_appeal';
+  subject: string;
+  details: string;
+  status: 'open' | 'in_review' | 'resolved';
+  resolution?: string;
+  resolvedBy?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface RoadmapStep {

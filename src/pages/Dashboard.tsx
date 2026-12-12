@@ -1,12 +1,31 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { loadDemo, saveDemo, uid } from '../lib/demoStore';
 import type { DemoState } from '../lib/demoStore';
 import { createTaskRepository } from '../lib/taskRepository';
 import { supabase as supabaseClient } from '../lib/supabase';
-import type { Announcement, AppNotification, AuditEntry, Idea, PortfolioItem, Profile, Retro, Roadmap, Sprint, SprintSubmission, Task, TaskStatus } from '../types';
+import type {
+  Announcement,
+  AppNotification,
+  AuditEntry,
+  Idea,
+  IdeaApplication,
+  PortfolioItem,
+  Profile,
+  Rating,
+  Retro,
+  Roadmap,
+  Sprint,
+  SprintFormat,
+  SprintReview,
+  SprintSubmission,
+  SupportCase,
+  Task,
+  TaskStatus,
+} from '../types';
 import { initials, teamMembers } from '../lib/ui';
-import { pointsFor, relativeTime, rewardFor } from '../lib/score';
+import { HACKATHON_FORMATS, pointsFor, relativeTime, rewardFor } from '../lib/score';
+import { useScrollReveal } from '../lib/scrollReveal';
 import TaskList, { type TaskDraft } from '../components/TaskList';
 import IdeaBoard, { type IdeaDraft } from '../components/IdeaBoard';
 import TaskDetail from '../components/TaskDetail';
@@ -50,8 +69,8 @@ const titles: Record<Tab, { eyebrow: string; title: string; sub: string }> = {
   tasks: { eyebrow: 'Sprint board', title: 'Tasks', sub: 'A shared definition of done, assigned to a person, with a date.' },
   discover: { eyebrow: 'Discovery', title: 'Project board', sub: 'Real problems, honest scopes, and the skills each idea still needs.' },
   team: { eyebrow: 'Workspace', title: 'Teams', sub: 'Small groups, explicit roles, shared accountability.' },
- sprints: { eyebrow: 'Novara', title: 'Micro-hackathons', sub: 'Short sprints with a real outcome, a transparent rubric, and a review you can learn from.' },
- scoreboard: { eyebrow: 'Recognition', title: 'Scoreboard', sub: 'Every point has a visible reason. Rank is context, never consequence.' },
+  sprints: { eyebrow: 'Local hackathons', title: 'Hackathons', sub: 'Light (2h), Deep (4–8h), and Review (1–3h) challenges with a 5-dimension rubric and public points.' },
+  scoreboard: { eyebrow: 'Competition', title: 'Public Leaderboard', sub: 'Open network standings weighted by difficulty, effort, uniqueness, GitHub proof, and hackathons.' },
   profile: { eyebrow: 'Profile', title: 'The proof, not the pitch.', sub: 'Skills, goals, and reviewed work.' },
   notifications: { eyebrow: 'Inbox', title: 'Notifications', sub: 'Reviews, score events, and support notes.' },
   admin: { eyebrow: 'Admin', title: 'Platform health', sub: 'Support signals, review queue, and every score change.' },
@@ -66,10 +85,12 @@ const nextDue = (recurrence: Task['recurrence'], dueDate?: string) => {
 };
 
 export default function Dashboard() {
-  const { profile, signOut, mode, updateProfile } = useAuth();
+  const { profile, signOut, mode, updateProfile, connectGitHub, disconnectGitHub } = useAuth();
+  const contentRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [state, setState] = useState<DemoState>(() => loadDemo());
   const [selected, setSelected] = useState<Task | null>(null);
+  useScrollReveal(contentRef, tab);
   const [theme, setTheme] = useState<'paper' | 'midnight'>(() => {
     const saved = localStorage.getItem('novara_theme_v1');
     if (saved === 'midnight' || saved === 'paper') return saved;
@@ -190,6 +211,10 @@ export default function Dashboard() {
       updatedAt: now,
       tags: draft.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
       recurrence: draft.recurrence,
+      difficulty: draft.difficulty,
+      effort: draft.effort,
+      uniqueness: draft.uniqueness,
+      githubRepoUrl: draft.githubRepoUrl.trim() || undefined,
       comments: [],
     };
     const notifications = [...state.notifications];
@@ -311,6 +336,50 @@ export default function Dashboard() {
     commit({ ...state, ideas: state.ideas.map((idea) => (idea.id === id ? { ...idea, status } : idea)) });
   }
 
+  function applyToIdea(ideaId: string, draft: { role: string; note: string }) {
+    const target = state.ideas.find((idea) => idea.id === ideaId);
+    if (!target) return;
+    const application: IdeaApplication = {
+      id: uid('app'),
+      ideaId,
+      applicantId: profile!.id,
+      applicantName: profile!.fullName,
+      applicantMajor: profile!.major,
+      role: draft.role,
+      note: draft.note,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    const ideas = state.ideas.map((idea) =>
+      idea.id === ideaId ? { ...idea, applications: [...(idea.applications ?? []), application] } : idea,
+    );
+    const notifications =
+      target.authorId !== profile!.id
+        ? [notify(target.authorId, 'New project application: ' + target.title, profile!.fullName + ' applied as ' + draft.role, 'review'), ...state.notifications]
+        : state.notifications;
+    commit({ ...state, ideas, notifications });
+  }
+
+  function decideIdeaApplication(ideaId: string, applicationId: string, status: IdeaApplication['status']) {
+    const target = state.ideas.find((idea) => idea.id === ideaId);
+    const app = target?.applications?.find((entry) => entry.id === applicationId);
+    if (!target || !app) return;
+    if (profile!.role === 'member' && target.authorId !== profile!.id) return;
+    const ideas = state.ideas.map((idea) =>
+      idea.id === ideaId
+        ? {
+            ...idea,
+            applications: (idea.applications ?? []).map((entry) => (entry.id === applicationId ? { ...entry, status } : entry)),
+          }
+        : idea,
+    );
+    const notifications = [
+      notify(app.applicantId, 'Application ' + status + ': ' + target.title, profile!.fullName + ' marked your ' + app.role + ' application as ' + status + '.', 'review'),
+      ...state.notifications,
+    ];
+    commit({ ...state, ideas, notifications });
+  }
+
   function addComment(body: string) {
     if (!selected) return;
     const comment = {
@@ -402,65 +471,230 @@ export default function Dashboard() {
     }
   }
 
-function toggleSprintRun(sprint: Sprint) {
- commit({ ...state, sprints: state.sprints.map((item) => (item.id === sprint.id ? { ...item, runMode: !item.runMode } : item)) });
-}
+  async function handleConnectGitHub(handle: string, repos: string[]) {
+    const res = await connectGitHub(handle, repos);
+    if (!res.error) {
+      const updated: Profile = {
+        ...profile!,
+        githubHandle: handle.trim().replace(/^@/, ''),
+        githubConnectedAt: new Date().toISOString(),
+        githubRepos: repos,
+      };
+      commit({ ...state, users: state.users.map((user) => (user.id === updated.id ? updated : user)), currentUser: updated });
+    }
+    return res;
+  }
 
-function createSprint(draft: { name: string; theme: string; startAt: string; endAt: string }) {
- const today = new Date().toISOString().slice(0, 10);
- const sprint: Sprint = {
- id: uid('s'),
- name: draft.name.trim(),
- theme: draft.theme.trim(),
- startAt: draft.startAt || today,
- endAt: draft.endAt || today,
- status: 'upcoming',
- joinCode: 'NOVA-' + uid('x').slice(-3).toUpperCase(),
- runMode: false,
- submissions: [],
- };
- commit({ ...state, sprints: [sprint, ...state.sprints] });
-}
+  async function handleDisconnectGitHub() {
+    const res = await disconnectGitHub();
+    if (!res.error) {
+      const updated: Profile = { ...profile!, githubHandle: undefined, githubConnectedAt: undefined, githubRepos: [] };
+      commit({ ...state, users: state.users.map((user) => (user.id === updated.id ? updated : user)), currentUser: updated });
+    }
+    return res;
+  }
 
-function submitSprint(draft: { sprintId: string; summary: string; evidence: string; demoUrl: string }) {
- const submission: SprintSubmission = {
- id: uid('sub'),
- authorId: profile!.id,
- authorName: profile!.fullName,
- summary: draft.summary.trim(),
- evidence: draft.evidence.trim(),
- demoUrl: draft.demoUrl.trim() || undefined,
- createdAt: new Date().toISOString(),
- };
- const sprints = state.sprints.map((sprint) => (sprint.id === draft.sprintId ? { ...sprint, submissions: [...sprint.submissions, submission] } : sprint));
- const leads = members.filter((member) => member.role !== 'member');
- const notifications = [
- ...leads.map((lead) => notify(lead.id, 'A sprint submission needs review', profile!.fullName + ': ' + submission.summary.slice(0, 90), 'review')),
- ...state.notifications,
- ];
- commit({ ...state, sprints, notifications });
-}
+  function exportMyData() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      profile,
+      tasks: state.tasks.filter((task) => task.assigneeId === profile!.id || task.createdBy === profile!.id),
+      hackathonSubmissions: state.sprints.flatMap((sprint) =>
+        sprint.submissions.filter((sub) => sub.authorId === profile!.id).map((sub) => ({ sprint: sprint.name, ...sub })),
+      ),
+      roadmap: state.roadmaps.filter((item) => item.ownerId === profile!.id),
+      portfolio: state.portfolio.filter((item) => item.ownerId === profile!.id),
+      scoreLedger: state.audit.filter((entry) => entry.subjectId === profile!.id),
+      supportCases: state.supportCases.filter((item) => item.authorId === profile!.id),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'novara-' + (profile!.githubHandle || profile!.id) + '-export.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
-function publishReview(submission: SprintSubmission, sprint: Sprint, result: { total: number; confidence: 'low' | 'medium' | 'high'; lines: { id: string; label: string; score: number; comment: string }[]; strengths: string[]; focusNext: string[] }) {
- const review = {
-   ...result,
-   lines: result.lines.map((line) => ({ ...line })),
-   publishedBy: profile!.fullName,
-   publishedAt: new Date().toISOString(),
- };
- const sprints = state.sprints.map((item) => (item.id === sprint.id
- ? { ...item, submissions: item.submissions.map((entry) => (entry.id === submission.id ? { ...entry, review } : entry)) }
- : item));
- const author = members.find((member) => member.id === submission.authorId);
- const audit = author
- ? [auditEntry({ action: 'sprint_review', subject: author, delta: 0, reason: sprint.name + ' · ' + review.total + '/100 · ' + review.focusNext.join(' ') }), ...state.audit]
- : state.audit;
- const notifications = [
- ...(author ? [notify(author.id, 'Your sprint review is published', sprint.name + ' · ' + review.total + '/100. Focus next: ' + (review.focusNext[0] ?? 'keep building.'), 'review')] : []),
- ...state.notifications,
- ];
- commit({ ...state, sprints, audit, notifications });
-}
+  function createSupportCase(draft: { kind: SupportCase['kind']; subject: string; details: string }) {
+    const now = new Date().toISOString();
+    const item: SupportCase = {
+      id: uid('sc'),
+      authorId: profile!.id,
+      authorName: profile!.fullName,
+      kind: draft.kind,
+      subject: draft.subject,
+      details: draft.details,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    };
+    const admins = members.filter((member) => member.role === 'admin' && member.id !== profile!.id);
+    const notifications = [
+      ...admins.map((admin) => notify(admin.id, 'New ' + draft.kind.replace('_', ' ') + ': ' + draft.subject, profile!.fullName + ': ' + draft.details.slice(0, 90), 'support')),
+      ...state.notifications,
+    ];
+    commit({ ...state, supportCases: [item, ...state.supportCases], notifications });
+  }
+
+  function resolveSupportCase(id: string, status: SupportCase['status'], resolution: string) {
+    if (profile!.role !== 'admin') return;
+    const target = state.supportCases.find((item) => item.id === id);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const supportCases = state.supportCases.map((item) =>
+      item.id === id ? { ...item, status, resolution, resolvedBy: profile!.fullName, updatedAt: now } : item,
+    );
+    const notifications = [
+      notify(target.authorId, 'Case ' + status.replace('_', ' ') + ': ' + target.subject, resolution, 'support'),
+      ...state.notifications,
+    ];
+    commit({ ...state, supportCases, notifications });
+  }
+
+  function toggleSprintRun(sprint: Sprint) {
+    commit({ ...state, sprints: state.sprints.map((item) => (item.id === sprint.id ? { ...item, runMode: !item.runMode } : item)) });
+  }
+
+  function setSprintStatus(sprint: Sprint, status: Sprint['status']) {
+    if (profile!.role === 'member') return;
+    commit({ ...state, sprints: state.sprints.map((item) => (item.id === sprint.id ? { ...item, status } : item)) });
+  }
+
+  function toggleChecklist(sprintId: string, itemId: string) {
+    commit({
+      ...state,
+      sprints: state.sprints.map((item) =>
+        item.id === sprintId
+          ? {
+              ...item,
+              checklist: (item.checklist ?? []).map((chk) => (chk.id === itemId ? { ...chk, done: !chk.done } : chk)),
+            }
+          : item,
+      ),
+    });
+  }
+
+  function createSprint(draft: { name: string; theme: string; format: SprintFormat; startAt: string; endAt: string }) {
+    const today = new Date().toISOString().slice(0, 10);
+    const defaultChecklist =
+      draft.format === 'review'
+        ? [
+            { id: uid('chk'), text: 'Reproduce every finding with clear steps', done: false },
+            { id: uid('chk'), text: 'Submit PRs or patches with regression checks', done: false },
+            { id: uid('chk'), text: 'Record lessons and next-round hardening actions', done: false },
+          ]
+        : [
+            { id: uid('chk'), text: 'State the target problem and what makes your approach unique', done: false },
+            { id: uid('chk'), text: 'Attach working demo link and GitHub repository proof', done: false },
+            { id: uid('chk'), text: 'Complete the session log (outcome, lessons, next action)', done: false },
+          ];
+    const sprint: Sprint = {
+      id: uid('s'),
+      name: draft.name.trim(),
+      theme: draft.theme.trim(),
+      format: draft.format,
+      startAt: draft.startAt || today,
+      endAt: draft.endAt || today,
+      status: 'upcoming',
+      joinCode: 'NOVA-' + uid('x').slice(-3).toUpperCase(),
+      runMode: false,
+      checklist: defaultChecklist,
+      submissions: [],
+    };
+    commit({ ...state, sprints: [sprint, ...state.sprints] });
+  }
+
+  function submitSprint(draft: {
+    sprintId: string;
+    summary: string;
+    evidence: string;
+    demoUrl: string;
+    githubUrl: string;
+    outcome: string;
+    lessons: string;
+    nextAction: string;
+    difficulty: Rating;
+    effort: Rating;
+    uniqueness: Rating;
+  }) {
+    const target = state.sprints.find((item) => item.id === draft.sprintId);
+    if (!target || target.status === 'closed') return;
+    const submission: SprintSubmission = {
+      id: uid('sub'),
+      authorId: profile!.id,
+      authorName: profile!.fullName,
+      summary: draft.summary.trim(),
+      evidence: draft.evidence.trim(),
+      demoUrl: draft.demoUrl.trim() || undefined,
+      githubUrl: draft.githubUrl.trim() || undefined,
+      outcome: draft.outcome.trim() || undefined,
+      lessons: draft.lessons.trim() || undefined,
+      nextAction: draft.nextAction.trim() || undefined,
+      difficulty: draft.difficulty,
+      effort: draft.effort,
+      uniqueness: draft.uniqueness,
+      createdAt: new Date().toISOString(),
+    };
+    const sprints = state.sprints.map((sprint) =>
+      sprint.id === draft.sprintId ? { ...sprint, submissions: [...sprint.submissions, submission] } : sprint,
+    );
+    const leads = members.filter((member) => member.role !== 'member');
+    const notifications = target.runMode
+      ? state.notifications
+      : [
+          ...leads.map((lead) =>
+            notify(lead.id, 'Hackathon submission ready for review', profile!.fullName + ': ' + submission.summary.slice(0, 90), 'review'),
+          ),
+          ...state.notifications,
+        ];
+    commit({ ...state, sprints, notifications });
+  }
+
+  function publishReview(submission: SprintSubmission, sprint: Sprint, result: SprintReview) {
+    if (submission.authorId === profile!.id || submission.review) return;
+    const pointsAwarded = result.pointsAwarded ?? 0;
+    const review: SprintReview = {
+      ...result,
+      lines: result.lines.map((line) => ({ ...line })),
+      publishedBy: profile!.fullName,
+      publishedAt: new Date().toISOString(),
+    };
+    const sprints = state.sprints.map((item) =>
+      item.id === sprint.id
+        ? {
+            ...item,
+            submissions: item.submissions.map((entry) => (entry.id === submission.id ? { ...entry, review } : entry)),
+          }
+        : item,
+    );
+    const author = members.find((member) => member.id === submission.authorId);
+    const formatLabel = HACKATHON_FORMATS[sprint.format ?? 'deep'].label;
+    const audit = author
+      ? [
+          auditEntry({
+            action: 'sprint_review',
+            subject: author,
+            delta: pointsAwarded,
+            reason: sprint.name + ' (' + formatLabel + ') · ' + review.total + '/100' + (review.tier ? ' · ' + review.tier : ''),
+          }),
+          ...state.audit,
+        ]
+      : state.audit;
+    const notifications =
+      author && !sprint.runMode
+        ? [
+            notify(
+              author.id,
+              'Hackathon review published: +' + pointsAwarded + ' pts',
+              sprint.name + ' · ' + review.total + '/100. ' + (review.studyNotes?.[0] ?? 'Keep pushing your ceiling.'),
+              'score',
+            ),
+            ...state.notifications,
+          ]
+        : state.notifications;
+    commit({ ...state, sprints, audit, notifications });
+  }
 
 function createRoadmap(track: string, goal: string) {
  const tracks: Record<string, { title: string; hours: number; resource?: string }[]> = {
@@ -637,6 +871,14 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
  <strong>{titles[tab].title || 'Workspace'}</strong>
           </div>
           <div className="topbar-actions">
+            <button
+              className="btn ghost small topbar-gh-btn"
+              type="button"
+              onClick={() => setTab('profile')}
+              title={profile.githubHandle ? 'Connected GitHub account: @' + profile.githubHandle : 'Connect your GitHub account'}
+            >
+              {profile.githubHandle ? '@' + profile.githubHandle : 'Connect GitHub'}
+            </button>
             <button className="icon-btn" type="button" aria-label="Toggle dark theme" onClick={() => setTheme(theme === 'paper' ? 'midnight' : 'paper')}>
               {theme === 'paper' ? '◐' : '☼'}
             </button>
@@ -650,7 +892,7 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
           </div>
         </header>
 
-        <main className="app-content">
+        <main className="app-content" ref={contentRef}>
           {tab === 'overview' && (
             <Overview
               profile={profile}
@@ -696,7 +938,15 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
                   <p className="lede">{titles.discover.sub}</p>
                 </div>
               </header>
-              <IdeaBoard ideas={state.ideas} profile={profile} onVote={voteIdea} onCreate={createIdea} onStatus={setIdeaStatus} />
+              <IdeaBoard
+                ideas={state.ideas}
+                profile={profile}
+                onVote={voteIdea}
+                onCreate={createIdea}
+                onStatus={setIdeaStatus}
+                onApply={applyToIdea}
+                onDecideApplication={decideIdeaApplication}
+              />
             </div>
           )}
 
@@ -725,15 +975,17 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
  </div>
  <span className="tiny muted">AI rubric · human publish</span>
  </header>
- <HackathonHub
- profile={profile}
- members={members}
- sprints={state.sprints}
- onToggleRunMode={toggleSprintRun}
- onCreateSprint={createSprint}
- onSubmit={submitSprint}
- onPublishReview={publishReview}
- />
+            <HackathonHub
+              profile={profile}
+              members={members}
+              sprints={state.sprints}
+              onToggleRunMode={toggleSprintRun}
+              onSetSprintStatus={setSprintStatus}
+              onToggleChecklist={toggleChecklist}
+              onCreateSprint={createSprint}
+              onSubmit={submitSprint}
+              onPublishReview={publishReview}
+            />
  </div>
  )}
 
@@ -746,13 +998,30 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
  <p className="lede">{titles.scoreboard.sub}</p>
  </div>
  </header>
- <Scoreboard profile={profile} members={members} tasks={state.tasks} audit={state.audit} />
+            <Scoreboard
+              profile={profile}
+              members={members}
+              tasks={state.tasks}
+              sprints={state.sprints}
+              audit={state.audit}
+              onOpenAppeal={() => setTab('profile')}
+            />
  </div>
  )}
 
  {tab === 'profile' && (
  <div className="profile-page">
- <ProfileView profile={profile} tasks={state.tasks} audit={state.audit} onSave={saveProfile} />
+            <ProfileView
+              profile={profile}
+              tasks={state.tasks}
+              audit={state.audit}
+              supportCases={state.supportCases}
+              onSave={saveProfile}
+              onConnectGitHub={handleConnectGitHub}
+              onDisconnectGitHub={handleDisconnectGitHub}
+              onExportData={exportMyData}
+              onCreateSupportCase={createSupportCase}
+            />
  <div className="growth-grid">
  <RoadmapView roadmap={myRoadmap} skills={profile.skills ?? []} onCreate={createRoadmap} onToggle={toggleRoadmapStep} />
  <PortfolioView profile={profile} items={myPortfolio} tasks={state.tasks} sprints={state.sprints} onCreate={createPortfolioItem} />
@@ -821,7 +1090,9 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
               members={members}
               tasks={state.tasks}
               audit={state.audit}
+              supportCases={state.supportCases}
               onCheckIn={checkIn}
+              onResolveCase={resolveSupportCase}
               onAdjust={adjust}
               onExport={exportReport}
             />

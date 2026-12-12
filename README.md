@@ -1,6 +1,12 @@
 # Novara
 
-Novara is a calm, student-first workspace for running real product work: commitments, reviews, evidence, discovery, and healthy progress. It keeps the editorial warmth of the tabletales paper / navy / gold identity and uses a single ochre accent for action.
+Novara is an open, competitive student builder network across all majors. Students ship real tasks, compete in local Light, Deep, and Review Hackathons, link their GitHub accounts and repositories as proof, and climb a transparent public leaderboard weighted by difficulty, effort, and uniqueness.
+
+## Live site
+
+- Live app: https://eli-mira.github.io/novara-platform/
+- Repository: https://github.com/Eli-Mira/novara-platform
+- Creator: https://github.com/Eli-Mira
 
 ## Quick start
 
@@ -9,61 +15,34 @@ npm install
 npm run dev
 ```
 
-Open the local URL and choose **Fill demo admin credentials**, then **Sign in**. Every demo account accepts any password with six or more characters.
+Visitors can browse the **public leaderboard, open campus projects, and local hackathons** without an account, or sign in via email or **Continue with GitHub**. In local demo mode, choose **Fill demo admin credentials** and **Sign in** (or enter any GitHub handle to join immediately).
 
 | Account | Email | Role |
 | --- | --- | --- |
-| Mira | admin@novara.local | Admin |
-| Alex | alex@novara.local | Member |
-| Lina | lina@novara.local | Lead |
+| Mira Admin | admin@novara.local | Admin |
+| Lina Farouk | lina@novara.local | Lead |
+| Alex Hassan | alex@novara.local | Member |
 
-Demo projects, ideas, retros, and scores persist to `localStorage` under `novara_demo_v3`. Tasks read and write through `src/lib/taskRepository.ts`: the Supabase adapter when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are present, otherwise the local demo adapter. Without them, Novara stays fully usable offline.
+Demo data persists to `localStorage` under `novara_demo_v4`. Tasks read and write through `src/lib/taskRepository.ts`: the Supabase adapter when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured, otherwise the local demo adapter.
 
 ## Scripts
 
 ```bash
-npm run dev        # local development
-npm test        # 49 unit tests
-npm run build      # production build
-npm run preview    # serve the build
+npm run dev      # local development
+npm test         # 56 unit tests
+npm run build    # TypeScript check + production build
+npm run preview  # serve production build locally
 ```
 
-## Product surfaces
+## Core features
 
-- **Overview**: deadline radar, workload warning, streaks, focus timer, weekly rhythm.
-- **Tasks**: board, priorities, assignees, due dates, recurring goals, evidence, comments, review and approval.
-- **Discover**: project and idea board with filters for major, skills, category, and sort.
-- **Teams**: roster, announcements, peer kudos, sprint review and retros.
-- **Sprints**: sprint lifecycle, submissions, review lines, and decisions.
-- **Scores**: public points ledger, levels, badges, and transparent scoring rules.
-- **Profile**: skills, goals, portfolio, roadmap, mentorship notes.
-- **Alerts**: review queue, deadline risks, and notifications.
-- **Admin**: engagement reporting, score adjustments with reasons, audit log, CSV export.
+- **Public Network & Competitive Leaderboard**: Open to every student and major before and after login. Top-3 podium, major/team filters, dimension breakdowns, and an append-only public audit ledger.
+- **Multi-Factor Scoring**: Rewards priority base (5–20), difficulty (0–12), effort (0–8), uniqueness (0–12), evidence (+3), verified GitHub repo proof (+4), timeliness (+5), reviewed quality (+3), and published local hackathon scores (Light ≤25, Review ≤30, Deep ≤45), capped at 65 points per task.
+- **Local Hackathons**: Light Hack (2h), Deep Hack (4–8h), and Review Hack (1–3h) with lifecycle states (`upcoming → live → review → closed`), closed archive, shared Definition-of-Done checklist, session logs (outcome, lessons, next action), and a deterministic 5-dimension study rubric.
+- **GitHub Auth & Account Linking**: Dedicated `Eli-Mira` creator link alongside student GitHub authentication, profile linking, and verified repository proof on tasks and hackathon builds.
+- **Open Project Discovery & Applications**: Cross-major idea board with voting, skill/major matching, and student applications (apply with role & pitch; author/lead accept or decline).
+- **Team Workspace & Growth**: Tasks with daily/weekly/monthly recurrence, focus timer, deadline radar, announcements, peer kudos (4/week cap), retros, roadmaps, portfolios, support & score appeals, and personal JSON data export.
 
-## Rules that matter
+## Deployment
 
-- No one approves their own task, including admins.
-- No automatic removal for a low score. Low engagement starts a support loop: check-in, workload review, feedback, mentoring, written recovery plan, and admin review.
-- Scores are append-only and auditable. Admin adjustments require a reason and appear in the public ledger.
-- Kudos are capped at four per week to prevent reciprocal farming.
-- Reviewer quality is a fixed **+3**, so scores do not depend on what work looks impressive.
-
-## Docs
-
-- [PRD](docs/PRD.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Stakeholder proposal](docs/PROPOSAL.md)
-- [Supabase setup and deployment](docs/SUPABASE_SETUP.md)
-- [Agent handoff](HANDOFF.md)
-
-## Live site and updates
-
-- GitHub profile: https://github.com/Eli-Mira
-- Repository: https://github.com/Eli-Mira/novara-platform
-- Live site: https://eli-mira.github.io/novara-platform/
-
-Every push to `main` or an `agent/*` branch rebuilds and deploys the Vite site through `.github/workflows/deploy.yml`. The workflow runs the tests, respects the Pages base path, and copies `index.html` to `404.html` for direct links. No dashboard or secrets are exposed; the client uses the demo adapter unless Supabase environment variables are provided at build time.
-
-## Free deployment
-
-Supabase Free for Postgres, Auth, Storage, and Realtime; Vercel Hobby for the Vite build. The full checklist, RLS notes, and SQL commands are in [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md).
+Every push to `main` or `agent/*` runs tests and deploys the production build to GitHub Pages via `.github/workflows/deploy.yml`. To move from demo mode to live multi-student persistence, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from a free Supabase project and apply `supabase/migrations/0001_init.sql`.

@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { badgesFor, completionRate, KUDOS_WEEKLY_LIMIT, kudosGivenThisWeek, levelFor, pointsFor, rewardFor, streakFor } from './score';
-import type { AuditEntry, Profile, Task } from '../types';
+import {
+  badgesFor,
+  completionRate,
+  evaluateHackathonSubmission,
+  hackathonPointsFor,
+  KUDOS_WEEKLY_LIMIT,
+  kudosGivenThisWeek,
+  levelFor,
+  MAX_TASK_REWARD,
+  pointsFor,
+  rewardFor,
+  standingsFor,
+  streakFor,
+} from './score';
+import type { AuditEntry, Profile, Sprint, SprintSubmission, Task } from '../types';
 
 const profile: Profile = { id: 'u1', email: 'mira@novara.local', fullName: 'Mira Admin', role: 'admin', onboarded: true, createdAt: '2026-01-01T00:00:00.000Z' };
 const baseTask: Task = {
@@ -85,5 +98,85 @@ describe('badgesFor', () => {
     expect(badges.find((badge) => badge.id === 'first')?.unlocked).toBe(true);
     expect(badges.find((badge) => badge.id === 'builder')?.unlocked).toBe(true);
     expect(badges.find((badge) => badge.id === 'mentor')?.unlocked).toBe(false);
+  });
+});
+
+
+describe('multi-factor scoring and hackathons', () => {
+  it('rewards difficulty, effort, uniqueness, and GitHub proof up to the single-task cap', () => {
+    const rich = rewardFor(
+      {
+        ...baseTask,
+        priority: 'urgent',
+        difficulty: 5,
+        effort: 5,
+        uniqueness: 5,
+        githubRepoUrl: 'https://github.com/Eli-Mira/novara-platform',
+        dueDate: '2099-01-01',
+      },
+      true,
+    );
+    expect(rich.total).toBe(MAX_TASK_REWARD);
+    expect(rich.breakdown.difficulty).toBe(12);
+    expect(rich.breakdown.effort).toBe(8);
+    expect(rich.breakdown.uniqueness).toBe(12);
+    expect(rich.breakdown.githubProof).toBe(4);
+    expect(rich.reason).toContain('GitHub proof');
+  });
+
+  it('scales hackathon points cleanly by format', () => {
+    expect(hackathonPointsFor(100, 'light')).toBe(25);
+    expect(hackathonPointsFor(100, 'review')).toBe(30);
+    expect(hackathonPointsFor(100, 'deep')).toBe(45);
+  });
+
+  it('evaluates hackathon submissions deterministically across 5 dimensions', () => {
+    const sprint: Sprint = {
+      id: 's1',
+      name: 'Deep Hack',
+      theme: 'Ship a constraint solver',
+      format: 'deep',
+      startAt: '2026-01-01',
+      endAt: '2026-01-05',
+      status: 'live',
+      joinCode: 'NOVA-1',
+      runMode: false,
+      submissions: [],
+    };
+    const sub: SprintSubmission = {
+      id: 'sub1',
+      authorId: 'u1',
+      authorName: 'Mira Admin',
+      summary: 'Built an original client-side solver that resolves timetable clashes in under 20ms for first-year students.',
+      evidence: '14 unit tests\nBenchmark log\nTested with 3 students',
+      demoUrl: 'https://example.com/demo',
+      githubUrl: 'https://github.com/Eli-Mira/novara-platform',
+      outcome: 'Cut scheduling time from 45m to 6m.',
+      lessons: 'Pre-sorting lab blocks beat naive recursion.',
+      nextAction: 'Add professor preference locks.',
+      difficulty: 5,
+      effort: 4,
+      uniqueness: 5,
+      createdAt: '2026-01-02T00:00:00.000Z',
+    };
+    const first = evaluateHackathonSubmission(sub, sprint);
+    const second = evaluateHackathonSubmission(sub, sprint);
+    expect(first).toEqual(second);
+    expect(first.lines).toHaveLength(5);
+    expect(first.total).toBeGreaterThanOrEqual(85);
+    expect(first.pointsAwarded).toBeGreaterThanOrEqual(38);
+  });
+
+  it('ranks network standings with average difficulty, effort, and uniqueness', () => {
+    const other: Profile = { ...profile, id: 'u2', fullName: 'Omar Nabil' };
+    const rows = standingsFor(
+      [profile, other],
+      [{ ...baseTask, assigneeId: 'u2', difficulty: 5, effort: 4, uniqueness: 5 }],
+      [],
+      [entry({ subjectId: 'u2', delta: 80 }), entry({ id: 'a2', subjectId: 'u1', delta: 20 })],
+    );
+    expect(rows[0].member.id).toBe('u2');
+    expect(rows[0].avgDifficulty).toBe(5);
+    expect(rows[0].avgUniqueness).toBe(5);
   });
 });

@@ -1,49 +1,138 @@
-import { useMemo } from 'react';
-import type { AuditEntry, Profile, Task } from '../types';
-import { completionRate, levelFor, pointsFor, relativeTime, streakFor } from '../lib/score';
+import { useMemo, useState } from 'react';
+import type { AuditEntry, Profile, Sprint, Task } from '../types';
+import { levelFor, MAX_TASK_REWARD, relativeTime, standingsFor } from '../lib/score';
 import { initials } from '../lib/ui';
+
+type SortKey = 'points' | 'uniqueness' | 'difficulty' | 'effort' | 'hackathons';
 
 export default function Scoreboard({
   profile,
   members,
   tasks,
+  sprints,
   audit,
+  onOpenAppeal,
 }: {
   profile: Profile;
   members: Profile[];
   tasks: Task[];
+  sprints: Sprint[];
   audit: AuditEntry[];
+  onOpenAppeal?: () => void;
 }) {
-  const rows = useMemo(
-    () => members
-      .map((member) => {
-        const owned = tasks.filter((task) => task.assigneeId === member.id);
-        return {
-          member,
-          points: pointsFor(audit, member.id),
-          streak: streakFor(tasks, member.id),
-          rate: completionRate(owned),
-          shipped: owned.filter((task) => task.status === 'done').length,
-          kudos: audit.filter((entry) => entry.subjectId === member.id && entry.action === 'kudos').length,
-        };
-      })
-      .sort((a, b) => b.points - a.points),
-    [members, tasks, audit],
+  const [scope, setScope] = useState<'network' | 'team'>('network');
+  const [majorFilter, setMajorFilter] = useState('All');
+  const [sortBy, setSortBy] = useState<SortKey>('points');
+
+  const allRows = useMemo(
+    () => standingsFor(members, tasks, sprints, audit),
+    [members, tasks, sprints, audit],
   );
+
+  const majors = useMemo(
+    () => ['All', ...Array.from(new Set(members.map((member) => member.major ?? 'Undeclared'))).sort()],
+    [members],
+  );
+
+  const rows = useMemo(() => {
+    return allRows
+      .filter((row) => (scope === 'team' ? row.member.team === profile.team : true))
+      .filter((row) => majorFilter === 'All' || (row.member.major ?? 'Undeclared') === majorFilter)
+      .sort((a, b) => {
+        if (sortBy === 'uniqueness') return b.avgUniqueness - a.avgUniqueness || b.points - a.points;
+        if (sortBy === 'difficulty') return b.avgDifficulty - a.avgDifficulty || b.points - a.points;
+        if (sortBy === 'effort') return b.avgEffort - a.avgEffort || b.points - a.points;
+        if (sortBy === 'hackathons') return b.hackathons - a.hackathons || b.points - a.points;
+        return b.points - a.points;
+      });
+  }, [allRows, scope, profile.team, majorFilter, sortBy]);
+
+  const podium = rows.slice(0, 3);
   const max = Math.max(1, ...rows.map((row) => row.points));
-  const recent = audit.slice(0, 6);
+  const recent = audit.slice(0, 8);
 
   return (
     <div className="scoreboard">
+      {podium.length > 0 && (
+        <div className="podium-grid" data-reveal>
+          {podium.map((row, index) => {
+            const level = levelFor(row.points);
+            return (
+              <article
+                className={'podium-card rank-' + (index + 1) + (row.member.id === profile.id ? ' me' : '')}
+                key={row.member.id}
+              >
+                <div className="row between">
+                  <span className="podium-rank">#{index + 1}</span>
+                  <span className="pill gold-pill">{level.name}</span>
+                </div>
+                <div className="podium-id">
+                  <span className="avatar">{initials(row.member.fullName)}</span>
+                  <div>
+                    <h3 className="serif">{row.member.fullName}</h3>
+                    <span className="tiny muted">
+                      {row.member.major ?? 'Undeclared'} · {row.member.team ?? 'Independent'}
+                    </span>
+                  </div>
+                </div>
+                <div className="podium-score">
+                  <strong>{row.points}</strong>
+                  <span className="tiny muted">public pts</span>
+                </div>
+                <div className="dim-pills">
+                  <span>Diff {row.avgDifficulty || '—'}/5</span>
+                  <span>Effort {row.avgEffort || '—'}/5</span>
+                  <span>Unique {row.avgUniqueness || '—'}/5</span>
+                </div>
+                {row.member.githubHandle && (
+                  <a
+                    className="tiny gh-handle-link"
+                    href={'https://github.com/' + row.member.githubHandle}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    @{row.member.githubHandle} ↗
+                  </a>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
       <div className="two-col">
-        <section className="panel">
-          <div className="row between">
+        <section className="panel" data-reveal>
+          <div className="row between" style={{ flexWrap: 'wrap', gap: 12 }}>
             <div>
-              <h2 className="serif">Team standings</h2>
-              <p className="small muted">Points come from reviewed work, consistency, and recognised collaboration. Every line links to its reason in the ledger.</p>
+              <h2 className="serif">Public network leaderboard</h2>
+              <p className="small muted">
+                Open competition across every student and major. Every point is backed by difficulty, effort, uniqueness, and review proof.
+              </p>
             </div>
-            <span className="pill">This term</span>
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+              <div className="seg-toggle" role="group" aria-label="Leaderboard scope">
+                <button type="button" className={scope === 'network' ? 'on' : ''} onClick={() => setScope('network')}>
+                  All students ({members.length})
+                </button>
+                <button type="button" className={scope === 'team' ? 'on' : ''} onClick={() => setScope('team')}>
+                  My team
+                </button>
+              </div>
+              <select aria-label="Filter by major" value={majorFilter} onChange={(event) => setMajorFilter(event.target.value)}>
+                {majors.map((major) => (
+                  <option key={major} value={major}>{major === 'All' ? 'All majors' : major}</option>
+                ))}
+              </select>
+              <select aria-label="Sort leaderboard" value={sortBy} onChange={(event) => setSortBy(event.target.value as SortKey)}>
+                <option value="points">Total points</option>
+                <option value="uniqueness">Uniqueness</option>
+                <option value="difficulty">Difficulty</option>
+                <option value="effort">Effort</option>
+                <option value="hackathons">Hackathons</option>
+              </select>
+            </div>
           </div>
+
           <div className="score-list">
             {rows.map((row, index) => {
               const level = levelFor(row.points);
@@ -53,10 +142,28 @@ export default function Scoreboard({
                   <span className="avatar">{initials(row.member.fullName)}</span>
                   <div className="score-info">
                     <div className="score-name">
-                      <strong>{row.member.fullName}</strong>
+                      <strong>{row.member.fullName}{row.member.id === profile.id ? ' (you)' : ''}</strong>
                       <span className="pill gold-pill">{level.name}</span>
+                      {row.member.githubHandle && (
+                        <a
+                          className="tiny gh-handle-link"
+                          href={'https://github.com/' + row.member.githubHandle}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                        >
+                          @{row.member.githubHandle}
+                        </a>
+                      )}
                     </div>
-                    <span className="tiny muted">{row.member.major ?? 'Undeclared'} · {row.shipped} shipped · {row.rate}% completion · {row.streak}d streak</span>
+                    <span className="tiny muted">
+                      {row.member.major ?? 'Undeclared'} · {row.member.team ?? 'Independent'} · {row.shipped} shipped · {row.hackathons} hackathons · {row.streak}d streak
+                    </span>
+                    <div className="dim-pills compact">
+                      <span>Diff {row.avgDifficulty || '—'}/5</span>
+                      <span>Effort {row.avgEffort || '—'}/5</span>
+                      <span>Unique {row.avgUniqueness || '—'}/5</span>
+                      {row.githubProofCount > 0 && <span>{row.githubProofCount} GH proof</span>}
+                    </div>
                     <div className="score-bar"><span style={{ width: Math.max(3, (row.points / max) * 100) + '%' }} /></div>
                   </div>
                   <div className="score-points">
@@ -67,36 +174,42 @@ export default function Scoreboard({
               );
             })}
           </div>
-          <div className="policy-note">
-            Rank is context, not consequence. No feature, role, or grade is gated by leaderboard position, and nobody is removed for a low score.
+          <div className="policy-note row between">
+            <span>High competition, transparent math. Nobody is ever auto-removed for a low rank — disputes go through audited appeals.</span>
+            {onOpenAppeal && (
+              <button className="btn ghost small" type="button" onClick={onOpenAppeal}>
+                Appeal a score
+              </button>
+            )}
           </div>
         </section>
 
         <aside className="stack">
-          <section className="panel">
+          <section className="panel" data-reveal>
             <div className="row between">
-              <h2 className="serif">How points are earned</h2>
-              <span className="tiny muted">Transparent</span>
+              <h2 className="serif">Multi-factor scoring</h2>
+              <span className="tiny muted">Cap {MAX_TASK_REWARD}/task</span>
             </div>
             <ul className="points-key">
-              <li><span>Base</span><span>5 · 10 · 15 · 20 by priority</span></li>
-              <li><span>On time</span><span>+5 when finished before the due date</span></li>
-              <li><span>Evidence</span><span>+3 when a reviewer sees proof</span></li>
-              <li><span>Quality</span><span>+3 after a lead review</span></li>
-              <li><span>Consistency</span><span>Shown as a streak; it never inflates points</span></li>
-              <li><span>Collaboration</span><span>+2 per kudos; max four kudos a week</span></li>
- <li><span>Learning</span><span>+5 per completed roadmap milestone</span></li>
+              <li><span>Priority base</span><span>5 · 10 · 15 · 20</span></li>
+              <li><span>Difficulty (1–5)</span><span>+0 to +12 pts</span></li>
+              <li><span>Effort depth (1–5)</span><span>+0 to +8 pts</span></li>
+              <li><span>Uniqueness (1–5)</span><span>+0 to +12 pts</span></li>
+              <li><span>Evidence + GitHub proof</span><span>+3 evidence · +4 repo URL</span></li>
+              <li><span>On time + review quality</span><span>+5 timely · +3 reviewed</span></li>
+              <li><span>Local Hackathons</span><span>Light ≤25 · Review ≤30 · Deep ≤45</span></li>
+              <li><span>Peer kudos &amp; roadmaps</span><span>+2 kudos (4/wk) · +5 milestone</span></li>
             </ul>
-            <p className="hint">Late work still earns base points — the system never punishes the score for a deadline it did not set.</p>
+            <p className="hint">No self-approval, even for admins. Original, difficult, well-evidenced builds rise fastest.</p>
           </section>
 
-          <section className="panel">
+          <section className="panel" data-reveal>
             <div className="row between">
-              <h2 className="serif">Recent ledger</h2>
+              <h2 className="serif">Public audit ledger</h2>
               <span className="tiny muted">{audit.length} entries</span>
             </div>
             {recent.length === 0 ? (
-              <p className="small muted">No score events yet. Completed, reviewed tasks appear here automatically.</p>
+              <p className="small muted">No score events yet. Completed, reviewed builds appear here automatically.</p>
             ) : (
               <div className="audit-mini">
                 {recent.map((entry) => (

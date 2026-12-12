@@ -32,6 +32,22 @@ export function validEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
 }
 
+export function validGitHubHandle(value: string): boolean {
+  const clean = value.trim().replace(/^@/, '');
+  return !clean.includes('--') && /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(clean);
+}
+
+export function validGitHubUrl(value: string): boolean {
+  if (!value) return true;
+  if (!validUrl(value)) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.hostname === 'github.com' || parsed.hostname === 'www.github.com';
+  } catch {
+    return false;
+  }
+}
+
 export interface TaskInput {
   title: string;
   description?: string;
@@ -41,6 +57,10 @@ export interface TaskInput {
   recurrence?: Task['recurrence'];
   assigneeId?: string;
   evidence?: string;
+  difficulty?: Task['difficulty'];
+  effort?: Task['effort'];
+  uniqueness?: Task['uniqueness'];
+  githubRepoUrl?: string;
 }
 
 export function validateTask(input: TaskInput): TaskInput {
@@ -52,6 +72,9 @@ export function validateTask(input: TaskInput): TaskInput {
     if (Number.isNaN(due.getTime())) errors.dueDate = 'Use a real calendar date.';
   }
   if ((input.tags ?? []).length > 8) errors.tags = 'Keep tags to eight or fewer.';
+  if (input.githubRepoUrl && !validGitHubUrl(input.githubRepoUrl.trim())) {
+    errors.githubRepoUrl = 'Use a valid https://github.com/... link.';
+  }
   if (Object.keys(errors).length) throw new ValidationError(errors);
   return {
     ...input,
@@ -59,6 +82,7 @@ export function validateTask(input: TaskInput): TaskInput {
     description: cleanText(input.description ?? '', 1200),
     tags: (input.tags ?? []).map((tag) => cleanText(tag, 24).toLowerCase()).filter(Boolean).slice(0, 8),
     evidence: cleanText(input.evidence ?? '', 600),
+    githubRepoUrl: input.githubRepoUrl ? cleanText(input.githubRepoUrl, 300) : undefined,
   };
 }
 
@@ -82,11 +106,26 @@ export function validateSprint(input: { name: string; theme: string; startAt: st
   if (Object.keys(errors).length) throw new ValidationError(errors);
 }
 
-export function validateSubmission(input: { summary: string; evidence: string; demoUrl?: string }): void {
+export function validateSubmission(input: { summary: string; evidence: string; demoUrl?: string; githubUrl?: string }): void {
   const errors: FieldErrors = {};
   if (cleanText(input.summary, 600).length < 20) errors.summary = 'Write at least one full sentence about what shipped.';
   if (cleanText(input.evidence, 600).length < 3) errors.evidence = 'Attach at least one line of evidence.';
   if (input.demoUrl && !validUrl(input.demoUrl)) errors.demoUrl = 'Use a valid http(s) link.';
+  if (input.githubUrl && !validGitHubUrl(input.githubUrl)) errors.githubUrl = 'Use a valid https://github.com/... repository link.';
+  if (Object.keys(errors).length) throw new ValidationError(errors);
+}
+
+export function validateIdeaApplication(input: { role: string; note: string }): void {
+  const errors: FieldErrors = {};
+  if (cleanText(input.role, 80).length < 2) errors.role = 'State the role you want to contribute in.';
+  if (cleanText(input.note, 600).length < 15) errors.note = 'Write a short pitch (at least 15 characters) explaining what you can build.';
+  if (Object.keys(errors).length) throw new ValidationError(errors);
+}
+
+export function validateSupportCase(input: { subject: string; details: string }): void {
+  const errors: FieldErrors = {};
+  if (cleanText(input.subject, 140).length < 4) errors.subject = 'Add a clear subject line (at least 4 characters).';
+  if (cleanText(input.details, 1200).length < 15) errors.details = 'Explain the context or score appeal in at least 15 characters.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
 }
 

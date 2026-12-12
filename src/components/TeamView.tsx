@@ -20,11 +20,17 @@ export default function TeamView({
 }) {
   const [copied, setCopied] = useState(false);
   const [sent, setSent] = useState<string[]>([]);
+  const [directoryScope, setDirectoryScope] = useState<'network' | 'team'>('network');
   const invite = 'NOVA-' + (profile.team ?? 'STUDIO').replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase() + '-26';
   const maxPoints = Math.max(1, ...members.map((member) => pointsFor(audit, member.id)));
 
+  const visibleMembers = useMemo(
+    () => (directoryScope === 'team' ? members.filter((member) => member.team === profile.team) : members),
+    [directoryScope, members, profile.team],
+  );
+
   const rows = useMemo(
-    () => members.map((member) => {
+    () => visibleMembers.map((member) => {
       const owned = tasks.filter((task) => task.assigneeId === member.id);
       return {
         member,
@@ -35,7 +41,7 @@ export default function TeamView({
         blocked: owned.filter((task) => task.status === 'blocked').length,
       };
     }).sort((a, b) => b.points - a.points),
-    [members, tasks, audit],
+    [visibleMembers, tasks, audit],
   );
 
   async function copy() {
@@ -77,21 +83,40 @@ export default function TeamView({
       </section>
 
       <div className="two-col">
-        <section className="panel">
-          <div className="row between">
+        <section className="panel" data-reveal>
+          <div className="row between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <h2 className="serif">Members</h2>
-              <p className="small muted">Workload and momentum, not a ranking of worth.</p>
+              <h2 className="serif">{directoryScope === 'network' ? 'All students on network' : 'Team roster'}</h2>
+              <p className="small muted">Every student across all majors and studios. Recognise real help with kudos.</p>
             </div>
-            <span className="tiny muted">{members.length} people</span>
+            <div className="seg-toggle" role="group" aria-label="Member scope">
+              <button type="button" className={directoryScope === 'network' ? 'on' : ''} onClick={() => setDirectoryScope('network')}>
+                All network ({members.length})
+              </button>
+              <button type="button" className={directoryScope === 'team' ? 'on' : ''} onClick={() => setDirectoryScope('team')}>
+                My studio
+              </button>
+            </div>
           </div>
           <div className="member-list">
             {rows.map(({ member, points, streak, open, done, blocked }) => (
               <div className="member-row" key={member.id}>
                 <span className="avatar">{initials(member.fullName)}</span>
                 <div className="member-info">
-                  <strong>{member.fullName}{member.id === profile.id ? ' (you)' : ''}</strong>
-                  <span>{member.role} · {member.major ?? 'Undeclared'} · {open} open · {done} shipped</span>
+                  <div className="row" style={{ gap: 8 }}>
+                    <strong>{member.fullName}{member.id === profile.id ? ' (you)' : ''}</strong>
+                    {member.githubHandle && (
+                      <a
+                        className="tiny gh-handle-link"
+                        href={'https://github.com/' + member.githubHandle}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                      >
+                        @{member.githubHandle}
+                      </a>
+                    )}
+                  </div>
+                  <span>{member.role} · {member.major ?? 'Undeclared'} · {member.team ?? 'Independent'} · {open} open · {done} shipped</span>
                   <div className="load-bar"><span style={{ width: Math.max(4, (points / maxPoints) * 100) + '%' }} /></div>
                 </div>
                 <div className="member-numbers">

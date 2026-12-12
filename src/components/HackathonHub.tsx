@@ -1,88 +1,26 @@
 import { useState } from 'react';
-import type { Profile, Sprint, SprintSubmission } from '../types';
-import { relativeTime } from '../lib/score';
+import type { Profile, Rating, Sprint, SprintFormat, SprintReview, SprintSubmission } from '../types';
+import {
+  DIFFICULTY_LABELS,
+  EFFORT_LABELS,
+  evaluateHackathonSubmission,
+  HACKATHON_CRITERIA,
+  HACKATHON_FORMATS,
+  relativeTime,
+  UNIQUENESS_LABELS,
+} from '../lib/score';
 import { initials } from '../lib/ui';
 import { ValidationError, validateSprint, validateSubmission } from '../lib/validation';
 
-interface Criterion {
-  id: string;
-  label: string;
-  weight: number;
-}
-
-const CRITERIA: Criterion[] = [
-  { id: 'problem', label: 'Problem clarity', weight: 25 },
-  { id: 'execution', label: 'Execution', weight: 30 },
-  { id: 'craft', label: 'Craft and usability', weight: 20 },
-  { id: 'learning', label: 'Learning shown', weight: 15 },
-  { id: 'teamwork', label: 'Teamwork', weight: 10 },
-];
-
-interface Review {
-  total: number;
-  lines: { id: string; label: string; score: number; comment: string }[];
-  strengths: string[];
-  focusNext: string[];
-  confidence: 'low' | 'medium' | 'high';
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, value));
-}
-
-/**
- * Deterministic, rule-based reviewer.
- * Same submission always produces the same review, every number is traceable to a
- * visible input, and nothing here adjusts a student's score automatically.
- */
-function review(submission: SprintSubmission, sprint: Sprint): Review {
-  const evidenceLines = submission.evidence.split(String.fromCharCode(10)).filter((line) => line.trim().length > 0);
-  const wordCount = submission.summary.trim().split(/\s+/).filter(Boolean).length;
-  const demoBonus = /https?:\/\//.test(submission.demoUrl ?? '') ? 8 : 0;
-
-  const lines = CRITERIA.map((criterion) => {
-    const base = criterion.id === 'problem'
-      ? clamp(Math.round((wordCount / 12) * 65), 25, 85)
-      : criterion.id === 'execution'
-        ? clamp(40 + evidenceLines.length * 8 + demoBonus, 30, 92)
-        : criterion.id === 'craft'
-          ? clamp(45 + demoBonus + (submission.summary.length > 160 ? 8 : 0), 35, 88)
-          : criterion.id === 'learning'
-            ? clamp(50 + evidenceLines.length * 5, 40, 88)
-            : clamp(55 + sprint.joinCode.length % 10, 45, 80);
-    const comment = criterion.id === 'execution'
-      ? evidenceLines.length >= 3
-        ? 'Three or more evidence lines give a reviewer enough to verify.'
-        : 'Add at least three evidence lines so the work can be checked without a meeting.'
-      : criterion.id === 'problem'
-        ? wordCount >= 12
-          ? 'The problem and the user are both legible.'
-          : 'Name the user and the pain in plain language before naming the solution.'
-        : criterion.id === 'craft'
-          ? demoBonus
-            ? 'A working link makes this reviewable.'
-            : 'Drop a demo link so craft can be judged, not assumed.'
-          : criterion.id === 'learning'
-            ? 'Learning is inferred from evidence only — the reviewer may raise this.'
-            : 'Teamwork is inferred from the sprint log; a retrospective adds the missing half.';
-    return { id: criterion.id, label: criterion.label, score: base, comment };
-  });
-
-  const total = Math.round(lines.reduce((sum, line, index) => sum + (line.score * CRITERIA[index].weight) / 100, 0));
-  return {
-    total,
-    lines,
-    strengths: lines.filter((line) => line.score >= 70).map((line) => line.label).slice(0, 3),
-    focusNext: lines.filter((line) => line.score < 60).map((line) => line.comment).slice(0, 2),
-    confidence: evidenceLines.length >= 3 && wordCount >= 12 ? 'high' : evidenceLines.length >= 1 ? 'medium' : 'low',
-  };
-}
+const RATINGS: Rating[] = [1, 2, 3, 4, 5];
 
 export default function HackathonHub({
   profile,
   members,
   sprints,
   onToggleRunMode,
+  onSetSprintStatus,
+  onToggleChecklist,
   onCreateSprint,
   onSubmit,
   onPublishReview,
@@ -91,100 +29,98 @@ export default function HackathonHub({
   members: Profile[];
   sprints: Sprint[];
   onToggleRunMode: (sprint: Sprint) => void;
-  onCreateSprint: (draft: { name: string; theme: string; startAt: string; endAt: string }) => void;
-  onSubmit: (draft: { sprintId: string; summary: string; evidence: string; demoUrl: string }) => void;
-  onPublishReview: (submission: SprintSubmission, sprint: Sprint, review: Review) => void;
+  onSetSprintStatus: (sprint: Sprint, status: Sprint['status']) => void;
+  onToggleChecklist: (sprintId: string, itemId: string) => void;
+  onCreateSprint: (draft: { name: string; theme: string; format: SprintFormat; startAt: string; endAt: string }) => void;
+  onSubmit: (draft: {
+    sprintId: string;
+    summary: string;
+    evidence: string;
+    demoUrl: string;
+    githubUrl: string;
+    outcome: string;
+    lessons: string;
+    nextAction: string;
+    difficulty: Rating;
+    effort: Rating;
+    uniqueness: Rating;
+  }) => void;
+  onPublishReview: (submission: SprintSubmission, sprint: Sprint, review: SprintReview) => void;
 }) {
   const canManage = profile.role !== 'member';
-  const [activeId, setActiveId] = useState(sprints[0]?.id ?? '');
-  const sprint = sprints.find((item) => item.id === activeId) ?? sprints[0];
-  const [form, setForm] = useState({ summary: '', evidence: '', demoUrl: '' });
+  const [viewMode, setViewMode] = useState<'active' | 'archive'>('active');
+  const visibleSprints = sprints.filter((item) => (viewMode === 'archive' ? item.status === 'closed' : item.status !== 'closed'));
+  const [activeId, setActiveId] = useState(visibleSprints[0]?.id ?? sprints[0]?.id ?? '');
+  const sprint = visibleSprints.find((item) => item.id === activeId) ?? visibleSprints[0];
+
+  const [form, setForm] = useState({
+    summary: '',
+    evidence: '',
+    demoUrl: '',
+    githubUrl: '',
+    outcome: '',
+    lessons: '',
+    nextAction: '',
+    difficulty: 3 as Rating,
+    effort: 3 as Rating,
+    uniqueness: 3 as Rating,
+  });
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ name: '', theme: '', startAt: '', endAt: '' });
- const [sprintError, setSprintError] = useState<string | null>(null);
- const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ name: '', theme: '', format: 'light' as SprintFormat, startAt: '', endAt: '' });
+  const [sprintError, setSprintError] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
 
   const mySubmission = sprint?.submissions.find((item) => item.authorId === profile.id);
-
-  if (!sprint) {
-    return (
-      <section className="panel empty-state">
-        <h2 className="serif">No sprints yet</h2>
-        <p className="small muted">A micro-hackathon is a two-week run with one measurable outcome. Team leads can schedule the first one.</p>
-        {canManage && (
-          <button className="btn gold" type="button" onClick={() => setCreating(true)}>Schedule a sprint</button>
-        )}
-      </section>
-    );
-  }
+  const formatMeta = HACKATHON_FORMATS[sprint?.format ?? 'deep'];
+  const archivedCount = sprints.filter((item) => item.status === 'closed').length;
 
   return (
     <div className="hackathon">
-      <div className="sprint-tabs" role="tablist" aria-label="Sprints">
-        {sprints.map((item) => (
-          <button
-            key={item.id}
-            role="tab"
-            aria-selected={item.id === sprint.id}
-            type="button"
-            className={'sprint-tab' + (item.id === sprint.id ? ' active' : '')}
- onClick={() => { setSprintError(null); setSubmissionError(null); setActiveId(item.id); }}
-          >
-            <strong>{item.name}</strong>
-            <span className="tiny muted">{item.status === 'live' ? 'Live now' : item.status === 'review' ? 'In review' : 'Upcoming'}</span>
+      <div className="row between" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div className="seg-toggle" role="group" aria-label="Hackathon filter">
+          <button type="button" className={viewMode === 'active' ? 'on' : ''} onClick={() => setViewMode('active')}>
+            Active ({sprints.length - archivedCount})
           </button>
-        ))}
+          <button type="button" className={viewMode === 'archive' ? 'on' : ''} onClick={() => setViewMode('archive')}>
+            Archive ({archivedCount})
+          </button>
+        </div>
+        {canManage && (
+          <button className="btn gold small" type="button" onClick={() => { setSprintError(null); setCreating((value) => !value); }}>
+            {creating ? 'Close form' : '+ Launch local hackathon'}
+          </button>
+        )}
       </div>
-
-      <section className={'panel sprint-hero' + (sprint.runMode ? ' run-mode' : '')}>
-        <div>
-          <span className="tiny gold">{sprint.status === 'live' ? 'LIVE SPRINT' : sprint.status === 'review' ? 'REVIEW WEEK' : 'SCHEDULED'}</span>
-          <h2 className="serif">{sprint.name}</h2>
-          <p className="small muted">{sprint.theme}</p>
-          <div className="sprint-meta">
-            <span>{new Date(sprint.startAt).toLocaleDateString()} → {new Date(sprint.endAt).toLocaleDateString()}</span>
-            <span>{sprint.submissions.length} submissions</span>
-            <span>{members.length} teammates</span>
-          </div>
-        </div>
-        <div className="sprint-actions">
-          {canManage && (
-            <button className={'btn ' + (sprint.runMode ? 'ghost' : 'outline')} type="button" onClick={() => onToggleRunMode(sprint)}>
-              {sprint.runMode ? 'Close run mode' : 'Start run mode'}
-            </button>
-          )}
-          {canManage && (
- <button className="btn ghost" type="button" onClick={() => { setSprintError(null); setSubmissionError(null); setCreating((value) => !value); }}>New sprint</button>
-          )}
-          <span className="pill">{sprint.runMode ? 'Run mode: notifications muted' : 'Standard cadence'}</span>
-        </div>
-      </section>
 
       {creating && canManage && (
         <form
           className="panel inline-form"
           onSubmit={(event) => {
             event.preventDefault();
- try {
- validateSprint(draft);
- onCreateSprint(draft);
- setDraft({ name: '', theme: '', startAt: '', endAt: '' });
- setCreating(false);
- setSprintError(null);
- } catch (err) {
- setSprintError(err instanceof ValidationError ? Object.values(err.fields)[0] ?? err.message : 'Check the sprint details.');
- }
+            try {
+              validateSprint(draft);
+              onCreateSprint(draft);
+              setDraft({ name: '', theme: '', format: 'light', startAt: '', endAt: '' });
+              setCreating(false);
+              setSprintError(null);
+            } catch (err) {
+              setSprintError(err instanceof ValidationError ? Object.values(err.fields)[0] ?? err.message : 'Check the hackathon details.');
+            }
           }}
         >
-          <h3 className="serif">Schedule a sprint</h3>
+          <h3 className="serif">Launch a local hackathon</h3>
           <div className="form-grid">
             <div className="field">
               <label htmlFor="sprint-name">Name</label>
-              <input id="sprint-name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Campus study planner" required minLength={3} maxLength={120} />
+              <input id="sprint-name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="2-Hour CLI Polish" required minLength={3} maxLength={120} />
             </div>
             <div className="field">
-              <label htmlFor="sprint-theme">Theme</label>
-              <input id="sprint-theme" value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.target.value })} placeholder="Ship a usable timetable for first-years" required maxLength={240} />
+              <label htmlFor="sprint-format">Format</label>
+              <select id="sprint-format" value={draft.format} onChange={(event) => setDraft({ ...draft, format: event.target.value as SprintFormat })}>
+                <option value="light">Light Hack (2h · Solo/Pair · up to +25 pts)</option>
+                <option value="deep">Deep Hack (4–8h · Team · up to +45 pts)</option>
+                <option value="review">Review Hack (1–3h · Review Crew · up to +30 pts)</option>
+              </select>
             </div>
             <div className="field">
               <label htmlFor="sprint-start">Starts</label>
@@ -195,143 +131,329 @@ export default function HackathonHub({
               <input id="sprint-end" type="date" required value={draft.endAt} onChange={(event) => setDraft({ ...draft, endAt: event.target.value })} />
             </div>
           </div>
- {sprintError && <div className="field-error" role="alert">{sprintError}</div>}
+          <div className="field">
+            <label htmlFor="sprint-theme">Challenge brief</label>
+            <input id="sprint-theme" value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.target.value })} placeholder="One measurable build target that raises your team's ceiling" required maxLength={240} />
+          </div>
+          {sprintError && <div className="field-error" role="alert">{sprintError}</div>}
           <div className="modal-actions">
             <button className="btn ghost" type="button" onClick={() => setCreating(false)}>Cancel</button>
-            <button className="btn gold" type="submit" disabled={!draft.name.trim()}>Create sprint</button>
+            <button className="btn gold" type="submit" disabled={!draft.name.trim()}>Create hackathon</button>
           </div>
         </form>
       )}
 
-      <div className="two-col wide-left">
-        <section className="panel">
-          <div className="row between">
-            <h2 className="serif">Submit your build</h2>
-            <span className="tiny muted">Reviewed by the AI rubric, published by a lead</span>
+      {!sprint ? (
+        <section className="panel empty-state">
+          <h2 className="serif">{viewMode === 'archive' ? 'No archived hackathons yet' : 'No active hackathons'}</h2>
+          <p className="small muted">
+            {viewMode === 'archive'
+              ? 'Closed hackathons and their published scores appear here as a permanent record.'
+              : 'Launch a Light (2h), Deep (4–8h), or Review (1–3h) hackathon to compete and push your level.'}
+          </p>
+        </section>
+      ) : (
+        <>
+          <div className="sprint-tabs" role="tablist" aria-label="Hackathons">
+            {visibleSprints.map((item) => {
+              const meta = HACKATHON_FORMATS[item.format ?? 'deep'];
+              return (
+                <button
+                  key={item.id}
+                  role="tab"
+                  aria-selected={item.id === sprint.id}
+                  type="button"
+                  className={'sprint-tab' + (item.id === sprint.id ? ' active' : '')}
+                  onClick={() => { setSprintError(null); setSubmissionError(null); setActiveId(item.id); }}
+                >
+                  <strong>{item.name}</strong>
+                  <span className="tiny muted">{meta.label} · {item.status}</span>
+                </button>
+              );
+            })}
           </div>
-          {mySubmission ? (
-            <div className="submission-summary">
-              <p className="small">{mySubmission.summary}</p>
-              <div className="tag-row">
-                <span className="tag">Submitted {relativeTime(mySubmission.createdAt)}</span>
-                {mySubmission.demoUrl && <a className="tag link" href={mySubmission.demoUrl} target="_blank" rel="noreferrer">Open demo ↗</a>}
+
+          <section className={'panel sprint-hero' + (sprint.runMode ? ' run-mode' : '')} data-reveal>
+            <div>
+              <div className="row" style={{ marginBottom: 6 }}>
+                <span className="pill gold-pill">{formatMeta.label} · {formatMeta.duration}</span>
+                <span className="tiny gold">{sprint.status.toUpperCase()}</span>
+                <span className="tiny muted">Up to +{formatMeta.maxPoints} leaderboard pts</span>
               </div>
-              {mySubmission.review ? (
-                <div className="review-block">
-                  <div className="review-head">
-                    <strong>{mySubmission.review.total}/100</strong>
-                    <span className={'pill'} data-tone={mySubmission.review.confidence}>{mySubmission.review.confidence} confidence</span>
+              <h2 className="serif">{sprint.name}</h2>
+              <p className="small muted">{sprint.theme}</p>
+              <div className="sprint-meta">
+                <span>{new Date(sprint.startAt).toLocaleDateString()} → {new Date(sprint.endAt).toLocaleDateString()}</span>
+                <span>{sprint.submissions.length} builds</span>
+                <span>{members.length} students on network</span>
+                <span>Code <code>{sprint.joinCode}</code></span>
+              </div>
+            </div>
+            <div className="sprint-actions">
+              {canManage && sprint.status !== 'closed' && (
+                <button className={'btn ' + (sprint.runMode ? 'ghost' : 'outline')} type="button" onClick={() => onToggleRunMode(sprint)}>
+                  {sprint.runMode ? 'Exit focus run' : 'Start focus run'}
+                </button>
+              )}
+              {canManage && sprint.status === 'upcoming' && (
+                <button className="btn gold small" type="button" onClick={() => onSetSprintStatus(sprint, 'live')}>Go live</button>
+              )}
+              {canManage && sprint.status === 'live' && (
+                <button className="btn ghost small" type="button" onClick={() => onSetSprintStatus(sprint, 'review')}>Move to review</button>
+              )}
+              {canManage && sprint.status === 'review' && (
+                <button className="btn ghost small" type="button" onClick={() => onSetSprintStatus(sprint, 'closed')}>Close &amp; archive</button>
+              )}
+              <span className="pill">{sprint.runMode ? 'Focus run: alerts muted' : formatMeta.crew}</span>
+            </div>
+          </section>
+
+          <div className="two-col wide-left">
+            <section className="panel" data-reveal>
+              <div className="row between">
+                <h2 className="serif">Submit your build</h2>
+                <span className="tiny muted">Scored on uniqueness, difficulty &amp; effort</span>
+              </div>
+              {mySubmission ? (
+                <div className="submission-summary">
+                  <p className="small">{mySubmission.summary}</p>
+                  <div className="tag-row">
+                    <span className="tag">Submitted {relativeTime(mySubmission.createdAt)}</span>
+                    {mySubmission.difficulty && <span className="tag">Diff {mySubmission.difficulty}/5</span>}
+                    {mySubmission.effort && <span className="tag">Effort {mySubmission.effort}/5</span>}
+                    {mySubmission.uniqueness && <span className="tag">Unique {mySubmission.uniqueness}/5</span>}
+                    {mySubmission.demoUrl && <a className="tag link" href={mySubmission.demoUrl} target="_blank" rel="noreferrer noopener">Live demo ↗</a>}
+                    {mySubmission.githubUrl && <a className="tag link" href={mySubmission.githubUrl} target="_blank" rel="noreferrer noopener">GitHub source ↗</a>}
                   </div>
-                  {mySubmission.review.lines.map((line) => (
-                    <div className="review-line" key={line.id}>
-                      <span>{line.label}</span>
-                      <div className="review-bar"><span style={{ width: line.score + '%' }} /></div>
-                      <span className="tiny muted">{line.score}</span>
+                  {(mySubmission.outcome || mySubmission.lessons || mySubmission.nextAction) && (
+                    <div className="session-log">
+                      {mySubmission.outcome && <p className="small"><strong>Outcome:</strong> {mySubmission.outcome}</p>}
+                      {mySubmission.lessons && <p className="small"><strong>Lesson:</strong> {mySubmission.lessons}</p>}
+                      {mySubmission.nextAction && <p className="small"><strong>Next round:</strong> {mySubmission.nextAction}</p>}
                     </div>
-                  ))}
-                  {mySubmission.review.focusNext.length > 0 && (
-                    <ul className="review-notes">
-                      {mySubmission.review.focusNext.map((note) => <li key={note}>{note}</li>)}
-                    </ul>
+                  )}
+                  {mySubmission.review ? (
+                    <div className="review-block">
+                      <div className="review-head">
+                        <strong>{mySubmission.review.total}/100</strong>
+                        {mySubmission.review.pointsAwarded ? (
+                          <span className="pill gold-pill">+{mySubmission.review.pointsAwarded} leaderboard pts</span>
+                        ) : null}
+                        <span className="pill" data-tone={mySubmission.review.confidence}>{mySubmission.review.tier ?? mySubmission.review.confidence}</span>
+                      </div>
+                      {mySubmission.review.lines.map((line) => (
+                        <div className="review-line" key={line.id}>
+                          <span>{line.label}</span>
+                          <div className="review-bar"><span style={{ width: line.score + '%' }} /></div>
+                          <span className="tiny muted">{line.score}</span>
+                        </div>
+                      ))}
+                      {mySubmission.review.strengths.length > 0 && (
+                        <p className="small" style={{ marginTop: 10 }}>
+                          <strong>Strengths:</strong> {mySubmission.review.strengths.join(' · ')}
+                        </p>
+                      )}
+                      {mySubmission.review.studyNotes && mySubmission.review.studyNotes.length > 0 && (
+                        <ul className="review-notes">
+                          {mySubmission.review.studyNotes.map((note) => <li key={note}>{note}</li>)}
+                        </ul>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="hint">Waiting for a reviewer to verify your build and publish leaderboard points.</p>
                   )}
                 </div>
+              ) : sprint.status === 'closed' ? (
+                <p className="small muted">This hackathon is closed and archived. Review published builds on the right to study top approaches.</p>
               ) : (
-                <p className="hint">A reviewer will publish your result before the sprint closes. Nothing is scored silently.</p>
-              )}
-            </div>
-          ) : (
-            <form
-              className="stack-form"
-              onSubmit={(event) => {
-                event.preventDefault();
- try {
- validateSubmission(form);
- onSubmit({ sprintId: sprint.id, ...form });
- setForm({ summary: '', evidence: '', demoUrl: '' });
- setSubmissionError(null);
- } catch (err) {
- setSubmissionError(err instanceof ValidationError ? Object.values(err.fields)[0] ?? err.message : 'Check the submission.');
- }
-              }}
-            >
-              <div className="field">
-                <label htmlFor="sub-summary">What did you ship, in two sentences</label>
-                <textarea id="sub-summary" required minLength={20} maxLength={600} value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} placeholder="We built a timetable that turns a course list into weekly blocks, for first-year students who plan by hand." />
-              </div>
-              <div className="field">
-                <label htmlFor="sub-evidence">Evidence, one line each</label>
-                <textarea id="sub-evidence" required minLength={3} maxLength={600} value={form.evidence} onChange={(event) => setForm({ ...form, evidence: event.target.value })} placeholder={'Repo link\nThree short demo notes\nWho tested it'} rows={4} />
-              </div>
-              <div className="field">
-                <label htmlFor="sub-demo">Demo link</label>
-                <input id="sub-demo" type="url" maxLength={500} value={form.demoUrl} onChange={(event) => setForm({ ...form, demoUrl: event.target.value })} placeholder="https://" />
-              </div>
- {submissionError && <div className="field-error" role="alert">{submissionError}</div>}
-              <div className="modal-actions">
-                <button className="btn gold" type="submit" disabled={form.summary.trim().length < 10}>Submit for review</button>
-              </div>
-            </form>
-          )}
-        </section>
-
-        <aside className="stack">
-          <section className="panel">
-            <h2 className="serif">AI review rubric</h2>
-            <p className="small muted">Five weighted criteria, computed from your submission text. No hidden signals, no behaviour tracking.</p>
-            <ul className="points-key">
-              {CRITERIA.map((criterion) => (
-                <li key={criterion.id}><span>{criterion.label}</span><span>{criterion.weight}%</span></li>
-              ))}
-            </ul>
-            <p className="hint">The reviewer suggests; a lead or admin publishes. Reviews never move someone's score on their own, and a low result triggers coaching, not removal.</p>
-          </section>
-
-          <section className="panel">
-            <div className="row between">
-              <h2 className="serif">Published results</h2>
-              <span className="tiny muted">{sprint.submissions.filter((item) => item.review).length} published</span>
-            </div>
-            {sprint.submissions.filter((item) => item.review).length === 0 ? (
-              <p className="small muted">Nothing published yet for this sprint.</p>
-            ) : (
-              <div className="result-list">
-                {sprint.submissions.filter((item) => item.review).map((item) => (
-                  <div className="result-row" key={item.id}>
-                    <span className="avatar xs">{initials(item.authorName)}</span>
-                    <div className="result-info">
-                      <strong>{item.authorName}</strong>
-                      <span className="tiny muted">{item.summary.slice(0, 90)}</span>
-                    </div>
-                    <strong className="result-score">{item.review?.total}</strong>
+                <form
+                  className="stack-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    try {
+                      validateSubmission(form);
+                      onSubmit({ sprintId: sprint.id, ...form });
+                      setForm({
+                        summary: '',
+                        evidence: '',
+                        demoUrl: '',
+                        githubUrl: '',
+                        outcome: '',
+                        lessons: '',
+                        nextAction: '',
+                        difficulty: 3,
+                        effort: 3,
+                        uniqueness: 3,
+                      });
+                      setSubmissionError(null);
+                    } catch (err) {
+                      setSubmissionError(err instanceof ValidationError ? Object.values(err.fields)[0] ?? err.message : 'Check the submission.');
+                    }
+                  }}
+                >
+                  <div className="field">
+                    <label htmlFor="sub-summary">What did you ship, and what makes it original?</label>
+                    <textarea id="sub-summary" required minLength={20} maxLength={600} value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} placeholder="State the problem, what you built, and why it beats a boilerplate template." />
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {canManage && sprint.submissions.some((item) => !item.review) && (
-            <section className="panel">
-              <h2 className="serif">Awaiting your review</h2>
-              <p className="small muted">Run the rubric, read the result, then publish. You can attach one coaching note.</p>
-              <div className="stack-form">
-                {sprint.submissions.filter((item) => !item.review).map((item) => {
-                  const result = review(item, sprint);
-                  return (
-                    <div className="pending-review" key={item.id}>
-                      <div className="row between">
-                        <strong>{item.authorName}</strong>
-                        <span className="pill gold-pill">{result.total}/100 draft</span>
-                      </div>
-                      <p className="tiny muted">{item.summary}</p>
-                      <button className="btn outline" type="button" onClick={() => onPublishReview(item, sprint, result)}>Publish review</button>
+                  <div className="field">
+                    <label htmlFor="sub-evidence">Verifiable evidence (one line each)</label>
+                    <textarea id="sub-evidence" required minLength={3} maxLength={600} value={form.evidence} onChange={(event) => setForm({ ...form, evidence: event.target.value })} placeholder={'Test suite passing (12 cases)\nBenchmarked response time\nTested with 3 students'} rows={3} />
+                  </div>
+                  <div className="form-grid">
+                    <div className="field">
+                      <label htmlFor="sub-github">GitHub repository URL</label>
+                      <input id="sub-github" type="url" maxLength={300} value={form.githubUrl} onChange={(event) => setForm({ ...form, githubUrl: event.target.value })} placeholder="https://github.com/you/repo" />
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="field">
+                      <label htmlFor="sub-demo">Live demo URL</label>
+                      <input id="sub-demo" type="url" maxLength={300} value={form.demoUrl} onChange={(event) => setForm({ ...form, demoUrl: event.target.value })} placeholder="https://..." />
+                    </div>
+                  </div>
+                  <div className="rating-grid">
+                    <div className="field">
+                      <label htmlFor="sub-diff">Difficulty</label>
+                      <select id="sub-diff" value={form.difficulty} onChange={(event) => setForm({ ...form, difficulty: Number(event.target.value) as Rating })}>
+                        {RATINGS.map((value) => <option key={value} value={value}>{value} · {DIFFICULTY_LABELS[value]}</option>)}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="sub-effort">Effort</label>
+                      <select id="sub-effort" value={form.effort} onChange={(event) => setForm({ ...form, effort: Number(event.target.value) as Rating })}>
+                        {RATINGS.map((value) => <option key={value} value={value}>{value} · {EFFORT_LABELS[value]}</option>)}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="sub-unique">Uniqueness</label>
+                      <select id="sub-unique" value={form.uniqueness} onChange={(event) => setForm({ ...form, uniqueness: Number(event.target.value) as Rating })}>
+                        {RATINGS.map((value) => <option key={value} value={value}>{value} · {UNIQUENESS_LABELS[value]}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="form-grid">
+                    <div className="field">
+                      <label htmlFor="sub-outcome">Session outcome</label>
+                      <input id="sub-outcome" maxLength={240} value={form.outcome} onChange={(event) => setForm({ ...form, outcome: event.target.value })} placeholder="What concrete result did you hit?" />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="sub-lessons">Key lesson learned</label>
+                      <input id="sub-lessons" maxLength={240} value={form.lessons} onChange={(event) => setForm({ ...form, lessons: event.target.value })} placeholder="What surprised you or broke?" />
+                    </div>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sub-next">Next-round upgrade</label>
+                    <input id="sub-next" maxLength={240} value={form.nextAction} onChange={(event) => setForm({ ...form, nextAction: event.target.value })} placeholder="One specific way you will beat this build next round" />
+                  </div>
+                  {submissionError && <div className="field-error" role="alert">{submissionError}</div>}
+                  <div className="modal-actions">
+                    <button className="btn gold" type="submit" disabled={form.summary.trim().length < 10}>Submit for review</button>
+                  </div>
+                </form>
+              )}
             </section>
-          )}
-        </aside>
-      </div>
+
+            <aside className="stack">
+              {(sprint.checklist ?? []).length > 0 && (
+                <section className="panel" data-reveal>
+                  <div className="row between">
+                    <h2 className="serif">Definition of done</h2>
+                    <span className="tiny muted">
+                      {(sprint.checklist ?? []).filter((item) => item.done).length}/{(sprint.checklist ?? []).length}
+                    </span>
+                  </div>
+                  <div className="checklist-list">
+                    {(sprint.checklist ?? []).map((item) => (
+                      <label className={'checklist-row' + (item.done ? ' done' : '')} key={item.id}>
+                        <input
+                          type="checkbox"
+                          checked={item.done}
+                          onChange={() => onToggleChecklist(sprint.id, item.id)}
+                        />
+                        <span>{item.text}</span>
+                      </label>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <section className="panel" data-reveal>
+                <h2 className="serif">5-Dimension rubric</h2>
+                <p className="small muted">Deterministic rubric — same submission produces the same baseline score and study plan.</p>
+                <ul className="points-key">
+                  {HACKATHON_CRITERIA.map((criterion) => (
+                    <li key={criterion.id}><span>{criterion.label}</span><span>{criterion.weight}%</span></li>
+                  ))}
+                </ul>
+                <p className="hint">Published results post up to +{formatMeta.maxPoints} pts directly to the public leaderboard.</p>
+              </section>
+
+              <section className="panel" data-reveal>
+                <div className="row between">
+                  <h2 className="serif">Published standings</h2>
+                  <span className="tiny muted">{sprint.submissions.filter((item) => item.review).length} ranked</span>
+                </div>
+                {sprint.submissions.filter((item) => item.review).length === 0 ? (
+                  <p className="small muted">No published results yet for this hackathon.</p>
+                ) : (
+                  <div className="result-list">
+                    {sprint.submissions
+                      .filter((item) => item.review)
+                      .sort((a, b) => (b.review?.total ?? 0) - (a.review?.total ?? 0))
+                      .map((item) => (
+                        <div className="result-row" key={item.id}>
+                          <span className="avatar xs">{initials(item.authorName)}</span>
+                          <div className="result-info">
+                            <strong>{item.authorName}</strong>
+                            <span className="tiny muted">{item.summary.slice(0, 88)}</span>
+                            {item.githubUrl && (
+                              <a className="tiny gh-handle-link" href={item.githubUrl} target="_blank" rel="noreferrer noopener">
+                                GitHub source ↗
+                              </a>
+                            )}
+                          </div>
+                          <div className="score-points">
+                            <strong className="result-score">{item.review?.total}</strong>
+                            {item.review?.pointsAwarded ? <span>+{item.review.pointsAwarded} pts</span> : null}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </section>
+
+              {canManage && sprint.submissions.some((item) => !item.review) && (
+                <section className="panel" data-reveal>
+                  <h2 className="serif">Awaiting review</h2>
+                  <p className="small muted">Inspect the draft rubric score and publish points to the leaderboard.</p>
+                  <div className="stack-form">
+                    {sprint.submissions.filter((item) => !item.review).map((item) => {
+                      const result = evaluateHackathonSubmission(item, sprint);
+                      const isSelf = item.authorId === profile.id;
+                      return (
+                        <div className="pending-review" key={item.id}>
+                          <div className="row between">
+                            <strong>{item.authorName}</strong>
+                            <span className="pill gold-pill">{result.total}/100 · +{result.pointsAwarded} pts</span>
+                          </div>
+                          <p className="tiny muted">{item.summary}</p>
+                          <button
+                            className="btn outline"
+                            type="button"
+                            disabled={isSelf}
+                            title={isSelf ? 'Ask another lead or admin to publish your own submission.' : undefined}
+                            onClick={() => onPublishReview(item, sprint, result)}
+                          >
+                            {isSelf ? 'Needs another reviewer' : 'Publish review & award points'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </aside>
+          </div>
+        </>
+      )}
     </div>
   );
 }
