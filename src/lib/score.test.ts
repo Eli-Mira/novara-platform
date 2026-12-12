@@ -165,6 +165,12 @@ describe('multi-factor scoring and hackathons', () => {
     expect(first.lines).toHaveLength(5);
     expect(first.total).toBeGreaterThanOrEqual(85);
     expect(first.pointsAwarded).toBeGreaterThanOrEqual(38);
+
+    // Self-claimed ratings must never inflate or alter the score
+    const inflated = evaluateHackathonSubmission({ ...sub, difficulty: 5, effort: 5, uniqueness: 5 }, sprint);
+    const humble = evaluateHackathonSubmission({ ...sub, difficulty: 1, effort: 1, uniqueness: 1 }, sprint);
+    expect(inflated.total).toBe(humble.total);
+    expect(inflated.pointsAwarded).toBe(humble.pointsAwarded);
   });
 
   it('ranks network standings with average difficulty, effort, and uniqueness', () => {

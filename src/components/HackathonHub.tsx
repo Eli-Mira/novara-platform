@@ -1,19 +1,14 @@
 import { useState } from 'react';
 import { usePreferences } from '../context/PreferencesContext';
-import type { Profile, Rating, Sprint, SprintFormat, SprintReview, SprintSubmission } from '../types';
+import type { Profile, Sprint, SprintFormat, SprintReview, SprintSubmission } from '../types';
 import {
-  DIFFICULTY_LABELS,
-  EFFORT_LABELS,
   evaluateHackathonSubmission,
   HACKATHON_CRITERIA,
   HACKATHON_FORMATS,
   relativeTime,
-  UNIQUENESS_LABELS,
 } from '../lib/score';
 import { initials } from '../lib/ui';
 import { ValidationError, validateSprint, validateSubmission } from '../lib/validation';
-
-const RATINGS: Rating[] = [1, 2, 3, 4, 5];
 
 export default function HackathonHub({
   profile,
@@ -42,9 +37,6 @@ export default function HackathonHub({
     outcome: string;
     lessons: string;
     nextAction: string;
-    difficulty: Rating;
-    effort: Rating;
-    uniqueness: Rating;
   }) => void;
   onPublishReview: (submission: SprintSubmission, sprint: Sprint, review: SprintReview) => void;
 }) {
@@ -63,9 +55,6 @@ export default function HackathonHub({
     outcome: '',
     lessons: '',
     nextAction: '',
-    difficulty: 3 as Rating,
-    effort: 3 as Rating,
-    uniqueness: 3 as Rating,
   });
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({ name: '', theme: '', format: 'light' as SprintFormat, startAt: '', endAt: '' });
@@ -283,9 +272,6 @@ export default function HackathonHub({
                         outcome: '',
                         lessons: '',
                         nextAction: '',
-                        difficulty: 3,
-                        effort: 3,
-                        uniqueness: 3,
                       });
                       setSubmissionError(null);
                     } catch (err) {
@@ -311,26 +297,9 @@ export default function HackathonHub({
                       <input id="sub-demo" type="url" maxLength={300} value={form.demoUrl} onChange={(event) => setForm({ ...form, demoUrl: event.target.value })} placeholder="https://..." />
                     </div>
                   </div>
-                  <div className="rating-grid">
-                    <div className="field">
-                      <label htmlFor="sub-diff">Difficulty</label>
-                      <select id="sub-diff" value={form.difficulty} onChange={(event) => setForm({ ...form, difficulty: Number(event.target.value) as Rating })}>
-                        {RATINGS.map((value) => <option key={value} value={value}>{value} · {DIFFICULTY_LABELS[value]}</option>)}
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label htmlFor="sub-effort">Effort</label>
-                      <select id="sub-effort" value={form.effort} onChange={(event) => setForm({ ...form, effort: Number(event.target.value) as Rating })}>
-                        {RATINGS.map((value) => <option key={value} value={value}>{value} · {EFFORT_LABELS[value]}</option>)}
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label htmlFor="sub-unique">Uniqueness</label>
-                      <select id="sub-unique" value={form.uniqueness} onChange={(event) => setForm({ ...form, uniqueness: Number(event.target.value) as Rating })}>
-                        {RATINGS.map((value) => <option key={value} value={value}>{value} · {UNIQUENESS_LABELS[value]}</option>)}
-                      </select>
-                    </div>
-                  </div>
+                  <p className="hint" style={{ marginBottom: 4 }}>
+                    Scores are computed strictly from verifiable evidence, GitHub/demo proof, and independent review — never self-chosen.
+                  </p>
                   <div className="form-grid">
                     <div className="field">
                       <label htmlFor="sub-outcome">Session outcome</label>

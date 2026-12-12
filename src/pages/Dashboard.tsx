@@ -8,6 +8,7 @@ import { createTaskRepository } from '../lib/taskRepository';
 import { supabase as supabaseClient } from '../lib/supabase';
 import {
   canAdjustScore,
+  canCreateTask,
   canEditTask,
   canManageSprint,
   canPostAnnouncement,
@@ -22,7 +23,6 @@ import type {
   IdeaApplication,
   PortfolioItem,
   Profile,
-  Rating,
   RepoJudgeVerdict,
   RepoSubmission,
   Retro,
@@ -213,7 +213,9 @@ export default function Dashboard() {
 
   function createTask(draft: TaskDraft) {
     const now = new Date().toISOString();
-    const assignee = members.find((member) => member.id === draft.assigneeId);
+    const requestedAssigneeId = canReview ? draft.assigneeId : profile!.id;
+    if (!canCreateTask(profile!, requestedAssigneeId || undefined).allowed) return;
+    const assignee = members.find((member) => member.id === requestedAssigneeId);
     const task: Task = {
       id: uid('t'),
       projectId: 'p-1',
@@ -229,9 +231,7 @@ export default function Dashboard() {
       updatedAt: now,
       tags: draft.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
       recurrence: draft.recurrence,
-      difficulty: draft.difficulty,
-      effort: draft.effort,
-      uniqueness: draft.uniqueness,
+      // Difficulty, effort, and uniqueness are NEVER self-chosen; rated independently by a reviewer
       githubRepoUrl: draft.githubRepoUrl.trim() || undefined,
       comments: [],
     };
@@ -258,9 +258,21 @@ export default function Dashboard() {
       forcedReview = true;
     }
 
+    // Only an independent Lead/Admin reviewer (never the assignee or a member) may set scoring ratings
+    const allowRatingPatch = canReview && original.assigneeId !== profile!.id && original.status !== 'done';
+    const {
+      difficulty: reqDifficulty,
+      effort: reqEffort,
+      uniqueness: reqUniqueness,
+      ...restPatch
+    } = patch;
+
     const updated: Task = {
       ...original,
-      ...patch,
+      ...restPatch,
+      ...(allowRatingPatch && reqDifficulty !== undefined ? { difficulty: reqDifficulty } : {}),
+      ...(allowRatingPatch && reqEffort !== undefined ? { effort: reqEffort } : {}),
+      ...(allowRatingPatch && reqUniqueness !== undefined ? { uniqueness: reqUniqueness } : {}),
       ...(nextStatus ? { status: nextStatus as TaskStatus } : {}),
       updatedAt: now,
       ...(nextStatus === 'done' && original.status !== 'done' ? { completedAt: now } : {}),
@@ -759,9 +771,6 @@ export default function Dashboard() {
     outcome: string;
     lessons: string;
     nextAction: string;
-    difficulty: Rating;
-    effort: Rating;
-    uniqueness: Rating;
   }) {
     const target = state.sprints.find((item) => item.id === draft.sprintId);
     if (!target || target.status === 'closed') return;
@@ -776,9 +785,6 @@ export default function Dashboard() {
       outcome: draft.outcome.trim() || undefined,
       lessons: draft.lessons.trim() || undefined,
       nextAction: draft.nextAction.trim() || undefined,
-      difficulty: draft.difficulty,
-      effort: draft.effort,
-      uniqueness: draft.uniqueness,
       createdAt: new Date().toISOString(),
     };
     const sprints = state.sprints.map((sprint) =>

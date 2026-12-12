@@ -274,3 +274,39 @@ $$;
 grant execute on function public.cast_idea_vote(uuid) to authenticated;
 grant execute on function public.give_kudos(uuid, text) to authenticated;
 grant execute on function public.publish_sprint_review(uuid, integer, public.review_confidence, jsonb, text[], text[], text[]) to authenticated;
+
+-- 7. Anti-self-scoring trigger on tasks: neither members nor self-assigned leads/admins
+-- can set or modify difficulty/effort/uniqueness on their own tasks.
+create or replace function public.protect_task_ratings()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.difficulty is not null or new.effort is not null or new.uniqueness is not null then
+      if not public.is_lead() or new.assignee_id = auth.uid() or new.assignee_id is null then
+        raise exception 'Task difficulty, effort, and uniqueness can only be set by an independent reviewer.';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  if (
+    new.difficulty is distinct from old.difficulty
+    or new.effort is distinct from old.effort
+    or new.uniqueness is distinct from old.uniqueness
+  ) then
+    if not public.is_lead() or old.assignee_id = auth.uid() or old.status = 'done' then
+      raise exception 'Only an independent lead or admin reviewer can rate a task before approval.';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists tasks_protect_ratings on public.tasks;
+create trigger tasks_protect_ratings before insert or update on public.tasks
+  for each row execute function public.protect_task_ratings();

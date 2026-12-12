@@ -276,22 +276,19 @@ export function evaluateHackathonSubmission(submission: SprintSubmission, sprint
   const hasGitHub = isGitHubLink(submission.githubUrl) || /github\.com\//i.test(submission.evidence);
   const reflectionFields = [submission.outcome, submission.lessons, submission.nextAction].filter((item) => (item ?? '').trim().length >= 8).length;
 
-  const uniquenessRating = submission.uniqueness ?? 3;
-  const difficultyRating = submission.difficulty ?? 3;
-  const effortRating = submission.effort ?? 3;
-
+  // Evidence-only deterministic scoring (never trusts self-reported 1-5 claims)
   const uniquenessScore = clamp(
-    Math.round(uniquenessRating * 16 + (wordCount >= 18 ? 12 : 4) + (hasGitHub ? 6 : 0)),
+    46 + (wordCount >= 18 ? 20 : wordCount >= 10 ? 12 : 4) + (hasGitHub ? 14 : 0) + (hasDemo ? 12 : 0) + (evidenceLines.length >= 3 ? 6 : 0),
     25,
     98,
   );
   const difficultyScore = clamp(
-    Math.round(difficultyRating * 16 + (format === 'deep' ? 10 : format === 'review' ? 6 : 4) + (evidenceLines.length >= 3 ? 6 : 0)),
+    50 + (format === 'deep' ? 18 : format === 'review' ? 12 : 8) + Math.min(18, evidenceLines.length * 6) + (hasGitHub ? 10 : 0),
     25,
     98,
   );
   const effortScore = clamp(
-    Math.round(effortRating * 14 + Math.min(20, evidenceLines.length * 6) + (hasDemo ? 8 : 0)),
+    42 + Math.min(24, evidenceLines.length * 8) + (hasDemo ? 12 : 0) + (hasGitHub ? 10 : 0) + reflectionFields * 4,
     25,
     98,
   );

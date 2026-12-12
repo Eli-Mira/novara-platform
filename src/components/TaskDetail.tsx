@@ -24,6 +24,7 @@ export default function TaskDetail({
   const [githubRepoUrl, setGithubRepoUrl] = useState(task.githubRepoUrl ?? '');
   const [ghError, setGhError] = useState<string | null>(null);
   const canReview = profile.role === 'admin' || profile.role === 'lead';
+  const canRate = canReview && task.assigneeId !== profile.id && task.status !== 'done';
   const reward = rewardFor({ ...task, evidence: evidence.trim() || task.evidence, githubRepoUrl: githubRepoUrl.trim() || undefined }, true);
 
   useEffect(() => {
@@ -55,26 +56,39 @@ export default function TaskDetail({
 
         <p className="detail-desc">{task.description || 'No definition of done yet. Add one so a reviewer knows what to check.'}</p>
 
-        <div className="rating-grid" style={{ marginBottom: 16 }}>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="detail-diff">Difficulty</label>
-            <select id="detail-diff" value={task.difficulty ?? 3} onChange={(event) => onPatch({ difficulty: Number(event.target.value) as Rating })}>
-              {RATINGS.map((v) => <option key={v} value={v}>{v} · {DIFFICULTY_LABELS[v]}</option>)}
-            </select>
+        {canRate ? (
+          <div style={{ marginBottom: 16 }}>
+            <span className="tiny gold" style={{ display: 'block', marginBottom: 8 }}>
+              Independent reviewer scoring (lead / admin only)
+            </span>
+            <div className="rating-grid">
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="detail-diff">Difficulty</label>
+                <select id="detail-diff" value={task.difficulty ?? 3} onChange={(event) => onPatch({ difficulty: Number(event.target.value) as Rating })}>
+                  {RATINGS.map((v) => <option key={v} value={v}>{v} · {DIFFICULTY_LABELS[v]}</option>)}
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="detail-effort">Effort</label>
+                <select id="detail-effort" value={task.effort ?? 3} onChange={(event) => onPatch({ effort: Number(event.target.value) as Rating })}>
+                  {RATINGS.map((v) => <option key={v} value={v}>{v} · {EFFORT_LABELS[v]}</option>)}
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="detail-unique">Uniqueness</label>
+                <select id="detail-unique" value={task.uniqueness ?? 2} onChange={(event) => onPatch({ uniqueness: Number(event.target.value) as Rating })}>
+                  {RATINGS.map((v) => <option key={v} value={v}>{v} · {UNIQUENESS_LABELS[v]}</option>)}
+                </select>
+              </div>
+            </div>
           </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="detail-effort">Effort</label>
-            <select id="detail-effort" value={task.effort ?? 3} onChange={(event) => onPatch({ effort: Number(event.target.value) as Rating })}>
-              {RATINGS.map((v) => <option key={v} value={v}>{v} · {EFFORT_LABELS[v]}</option>)}
-            </select>
+        ) : (
+          <div className="dim-pills" style={{ marginBottom: 16 }}>
+            <span>Difficulty: {task.difficulty ? `${task.difficulty}/5 · ${DIFFICULTY_LABELS[task.difficulty]}` : 'Rated by reviewer'}</span>
+            <span>Effort: {task.effort ? `${task.effort}/5 · ${EFFORT_LABELS[task.effort]}` : 'Rated by reviewer'}</span>
+            <span>Uniqueness: {task.uniqueness ? `${task.uniqueness}/5 · ${UNIQUENESS_LABELS[task.uniqueness]}` : 'Rated by reviewer'}</span>
           </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="detail-unique">Uniqueness</label>
-            <select id="detail-unique" value={task.uniqueness ?? 2} onChange={(event) => onPatch({ uniqueness: Number(event.target.value) as Rating })}>
-              {RATINGS.map((v) => <option key={v} value={v}>{v} · {UNIQUENESS_LABELS[v]}</option>)}
-            </select>
-          </div>
-        </div>
+        )}
 
         <div className="detail-grid">
           <div>
@@ -139,7 +153,7 @@ export default function TaskDetail({
           {task.status !== 'review' && task.status !== 'done' && (
             <button className="btn" type="button" onClick={() => onPatch({ status: 'review' })}>Submit for review</button>
           )}
-          {canReview && task.status === 'review' && (
+          {canReview && task.status === 'review' && task.assigneeId !== profile.id && (
             <button className="btn gold" type="button" onClick={() => onPatch({ status: 'done' })}>Approve and award points</button>
           )}
           {canReview && task.status === 'blocked' && (

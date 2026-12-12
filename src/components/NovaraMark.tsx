@@ -1,6 +1,6 @@
 /**
- * Bespoke Novara emblem: 4-point Nova star crossing an orbital arc in the
- * Table Tales editorial palette (#08335d navy, #f7b538 golden, #145a86 teal).
+ * Bespoke Novara monogram: geometric "N" paired with a golden Nova star
+ * and orbital arc in the Table Tales editorial palette (#08335d, #f7b538, #145a86, #fdffff).
  */
 export default function NovaraMark({
   size = 34,
@@ -24,22 +24,21 @@ export default function NovaraMark({
       <rect x="2" y="2" width="60" height="60" rx="16" fill={bg} stroke={ring} strokeWidth="2.5" />
       <ellipse
         cx="32"
-        cy="33"
-        rx="22"
-        ry="9.5"
-        transform="rotate(-26 32 33)"
+        cy="34"
+        rx="23"
+        ry="9"
+        transform="rotate(-24 32 34)"
         stroke="#145a86"
-        strokeWidth="2.5"
+        strokeWidth="2.4"
       />
       <path
-        d="M32 11L36.2 26.8L52 31L36.2 35.2L32 51L27.8 35.2L12 31L27.8 26.8L32 11Z"
-        fill="#f7b538"
-      />
-      <path
-        d="M32 18L34.3 28.7L45 31L34.3 33.3L32 44L29.7 33.3L19 31L29.7 28.7L32 18Z"
+        d="M17 47V19H23.6L38.4 38.8V24H44.6V47H38L23.2 27.2V47H17Z"
         fill="#fdffff"
       />
-      <circle cx="48" cy="19" r="3" fill="#f7b538" />
+      <path
+        d="M44.5 9.5L46.7 15.8L53 18L46.7 20.2L44.5 26.5L42.3 20.2L36 18L42.3 15.8L44.5 9.5Z"
+        fill="#f7b538"
+      />
     </svg>
   );
 }

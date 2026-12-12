@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { Profile, Rating, Recurrence, Task, TaskPriority, TaskStatus } from '../types';
-import { DIFFICULTY_LABELS, EFFORT_LABELS, rewardFor, UNIQUENESS_LABELS } from '../lib/score';
+import type { Profile, Recurrence, Task, TaskPriority, TaskStatus } from '../types';
+import { MAX_TASK_REWARD, PRIORITY_POINTS } from '../lib/score';
 import { dueLabel, initials, priorityRank } from '../lib/ui';
 import { ValidationError, validateTask } from '../lib/validation';
 
@@ -12,13 +12,8 @@ export interface TaskDraft {
   dueDate: string;
   tags: string;
   recurrence: Recurrence;
-  difficulty: Rating;
-  effort: Rating;
-  uniqueness: Rating;
   githubRepoUrl: string;
 }
-
-const RATINGS: Rating[] = [1, 2, 3, 4, 5];
 
 const columns: { id: TaskStatus; label: string; hint: string }[] = [
   { id: 'todo', label: 'To do', hint: 'Ready to pick up' },
@@ -36,9 +31,6 @@ const empty: TaskDraft = {
   dueDate: '',
   tags: '',
   recurrence: 'none',
-  difficulty: 3,
-  effort: 3,
-  uniqueness: 2,
   githubRepoUrl: '',
 };
 
@@ -104,28 +96,7 @@ export default function TaskList({
     }
   }
 
-  const estimatedReward = rewardFor(
-    {
-      id: 'preview',
-      projectId: 'p-1',
-      title: draft.title || 'Task',
-      description: draft.description,
-      status: 'review',
-      priority: draft.priority,
-      createdBy: profile.id,
-      createdAt: '',
-      updatedAt: '',
-      tags: [],
-      recurrence: draft.recurrence,
-      difficulty: draft.difficulty,
-      effort: draft.effort,
-      uniqueness: draft.uniqueness,
-      githubRepoUrl: draft.githubRepoUrl || undefined,
-      evidence: 'proof',
-      comments: [],
-    },
-    true,
-  );
+  const basePriorityPts = PRIORITY_POINTS[draft.priority];
 
   return (
     <section className="panel board-panel">
@@ -259,9 +230,20 @@ export default function TaskList({
                 </div>
                 <div className="field">
                   <label htmlFor="task-owner">Assignee</label>
-                  <select id="task-owner" value={draft.assigneeId} onChange={(event) => setDraft({ ...draft, assigneeId: event.target.value })}>
-                    <option value="">Unassigned</option>
-                    {members.map((member) => <option key={member.id} value={member.id}>{member.fullName}</option>)}
+                  <select
+                    id="task-owner"
+                    value={canManage ? draft.assigneeId : profile.id}
+                    disabled={!canManage}
+                    onChange={(event) => setDraft({ ...draft, assigneeId: event.target.value })}
+                  >
+                    {canManage ? (
+                      <>
+                        <option value="">Unassigned</option>
+                        {members.map((member) => <option key={member.id} value={member.id}>{member.fullName}</option>)}
+                      </>
+                    ) : (
+                      <option value={profile.id}>{profile.fullName} (you)</option>
+                    )}
                   </select>
                 </div>
                 <div className="field">
@@ -278,26 +260,6 @@ export default function TaskList({
                   </select>
                 </div>
               </div>
-              <div className="rating-grid">
-                <div className="field">
-                  <label htmlFor="task-difficulty">Difficulty</label>
-                  <select id="task-difficulty" value={draft.difficulty} onChange={(event) => setDraft({ ...draft, difficulty: Number(event.target.value) as Rating })}>
-                    {RATINGS.map((value) => <option key={value} value={value}>{value} · {DIFFICULTY_LABELS[value]}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="task-effort">Effort</label>
-                  <select id="task-effort" value={draft.effort} onChange={(event) => setDraft({ ...draft, effort: Number(event.target.value) as Rating })}>
-                    {RATINGS.map((value) => <option key={value} value={value}>{value} · {EFFORT_LABELS[value]}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="task-uniqueness">Uniqueness</label>
-                  <select id="task-uniqueness" value={draft.uniqueness} onChange={(event) => setDraft({ ...draft, uniqueness: Number(event.target.value) as Rating })}>
-                    {RATINGS.map((value) => <option key={value} value={value}>{value} · {UNIQUENESS_LABELS[value]}</option>)}
-                  </select>
-                </div>
-              </div>
               <div className="form-grid">
                 <div className="field">
                   <label htmlFor="task-tags">Tags</label>
@@ -309,7 +271,7 @@ export default function TaskList({
                 </div>
               </div>
               <p className="hint" style={{ marginBottom: 12 }}>
-                Estimated verified reward: <strong>+{estimatedReward.total} pts</strong> ({estimatedReward.reason})
+                Base priority: <strong>+{basePriorityPts} pts</strong>. Difficulty, effort, and uniqueness are rated independently by a reviewer on approval (max {MAX_TASK_REWARD} pts/task).
               </p>
               <div className="modal-actions">
                 <button className="btn ghost" type="button" onClick={() => setOpen(false)}>Cancel</button>
