@@ -17,11 +17,14 @@ import type {
   Announcement,
   AppNotification,
   AuditEntry,
+  GitHubRepo,
   Idea,
   IdeaApplication,
   PortfolioItem,
   Profile,
   Rating,
+  RepoJudgeVerdict,
+  RepoSubmission,
   Retro,
   Roadmap,
   Sprint,
@@ -32,6 +35,7 @@ import type {
   Task,
   TaskStatus,
 } from '../types';
+import type { RepoInspection } from '../lib/githubApi';
 import { initials, teamMembers } from '../lib/ui';
 import {
   evaluateHackathonSubmission,
@@ -57,6 +61,7 @@ import PortfolioView from '../components/PortfolioView';
 import TeamRoom from '../components/TeamRoom';
 import GitHubAuthorizeModal from '../components/GitHubAuthorizeModal';
 import GitHubLink from '../components/GitHubLink';
+import NovaraMark from '../components/NovaraMark';
 import UtilityControls from '../components/UtilityControls';
 
 type Tab = WorkspaceTab;
@@ -527,11 +532,116 @@ export default function Dashboard() {
     return res;
   }
 
+  function submitRepo(inspection: RepoInspection, verdict: RepoJudgeVerdict) {
+    const { repo, latestCommitSha } = inspection;
+    const now = new Date().toISOString();
+    const existing = state.repoSubmissions.find(
+      (item) => item.ownerId === profile!.id && item.repoFullName.toLowerCase() === repo.fullName.toLowerCase(),
+    );
+
+    let delta = 0;
+    if (!existing) {
+      delta = verdict.pointsAwarded;
+    } else if (existing.latestCommitSha !== latestCommitSha && verdict.pointsAwarded > existing.verdict.pointsAwarded) {
+      // Anti-farming: award only the positive upgrade delta on genuinely new commits
+      delta = verdict.pointsAwarded - existing.verdict.pointsAwarded;
+    }
+
+    const nextSub: RepoSubmission = {
+      id: existing?.id ?? uid('repo'),
+      ownerId: profile!.id,
+      ownerName: profile!.fullName,
+      repoFullName: repo.fullName,
+      repoName: repo.name,
+      htmlUrl: repo.htmlUrl,
+      homepage: repo.homepage,
+      description: repo.description,
+      language: repo.language,
+      stars: repo.stars,
+      forks: repo.forks,
+      topics: repo.topics,
+      pushedAt: repo.pushedAt,
+      lastSyncedAt: now,
+      latestCommitSha: latestCommitSha ?? existing?.latestCommitSha,
+      hasPendingUpdate: false,
+      verdict: existing && delta === 0 && existing.verdict.pointsAwarded > verdict.pointsAwarded
+        ? { ...verdict, pointsAwarded: existing.verdict.pointsAwarded }
+        : verdict,
+    };
+
+    const repoSubmissions = existing
+      ? state.repoSubmissions.map((item) => (item.id === existing.id ? nextSub : item))
+      : [nextSub, ...state.repoSubmissions];
+
+    const audit =
+      delta > 0
+        ? [
+            auditEntry({
+              action: 'repo_judged',
+              subject: profile!,
+              delta,
+              reason: `GitHub repo verified: ${repo.fullName} · ${verdict.total}/100${latestCommitSha ? ' (#' + latestCommitSha.slice(0, 7) + ')' : ''}`,
+            }),
+            ...state.audit,
+          ]
+        : state.audit;
+
+    const notifications =
+      delta > 0
+        ? [
+            notify(
+              profile!.id,
+              `Repo verified: +${delta} pts`,
+              `${repo.fullName} scored ${verdict.total}/100 (${verdict.engine === 'freellmapi' ? 'FreeLLMAPI' : 'Automated Rubric'}).`,
+              'score',
+            ),
+            ...state.notifications,
+          ]
+        : state.notifications;
+
+    commit({ ...state, repoSubmissions, audit, notifications });
+  }
+
+  function syncSubmittedRepos(liveRepos: GitHubRepo[]) {
+    const byName = new Map(liveRepos.map((r) => [r.fullName.toLowerCase(), r]));
+    let changed = false;
+    const now = new Date().toISOString();
+    const repoSubmissions = state.repoSubmissions.map((sub) => {
+      if (sub.ownerId !== profile!.id) return sub;
+      const live = byName.get(sub.repoFullName.toLowerCase());
+      if (!live) return sub;
+      const repoChanged =
+        live.pushedAt !== sub.pushedAt ||
+        live.description !== sub.description ||
+        live.stars !== sub.stars ||
+        live.forks !== sub.forks ||
+        live.homepage !== sub.homepage ||
+        live.language !== sub.language;
+      if (!repoChanged) return sub;
+      changed = true;
+      const newerPush = new Date(live.pushedAt).getTime() > new Date(sub.verdict.judgedAt).getTime() + 60_000;
+      return {
+        ...sub,
+        description: live.description,
+        homepage: live.homepage,
+        language: live.language,
+        stars: live.stars,
+        forks: live.forks,
+        topics: live.topics,
+        pushedAt: live.pushedAt,
+        lastSyncedAt: now,
+        hasPendingUpdate: newerPush || sub.hasPendingUpdate,
+      };
+    });
+    if (changed) commit({ ...state, repoSubmissions });
+  }
+
   function exportMyData() {
     const payload = {
       exportedAt: new Date().toISOString(),
       profile,
       tasks: state.tasks.filter((task) => task.assigneeId === profile!.id || task.createdBy === profile!.id),
+      githubRepoSubmissions: state.repoSubmissions.filter((item) => item.ownerId === profile!.id),
       hackathonSubmissions: state.sprints.flatMap((sprint) =>
         sprint.submissions.filter((sub) => sub.authorId === profile!.id).map((sub) => ({ sprint: sprint.name, ...sub })),
       ),
@@ -877,7 +987,7 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
       <aside className="sidebar">
         <div className="side-brand">
           <div className="brand-mark">
-            <span className="brand-dot">N</span>
+            <NovaraMark size={32} />
             <span>{t('brandName')}</span>
           </div>
           <span className="tiny side-sub">{t('studentOs')}</span>
@@ -1074,9 +1184,12 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
                 tasks={state.tasks}
                 audit={state.audit}
                 supportCases={state.supportCases}
+                repoSubmissions={state.repoSubmissions}
                 onSave={saveProfile}
                 onConnectGitHub={handleConnectGitHub}
                 onDisconnectGitHub={handleDisconnectGitHub}
+                onSubmitRepo={submitRepo}
+                onSyncRepos={syncSubmittedRepos}
                 onExportData={exportMyData}
                 onCreateSupportCase={createSupportCase}
               />

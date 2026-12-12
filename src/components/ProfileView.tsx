@@ -1,18 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { usePreferences } from '../context/PreferencesContext';
-import type { AuditEntry, Profile, SupportCase, Task } from '../types';
+import type { AuditEntry, GitHubRepo, Profile, RepoJudgeVerdict, RepoSubmission, SupportCase, Task } from '../types';
+import type { RepoInspection } from '../lib/githubApi';
 import { badgesFor, levelFor, pointsFor, relativeTime, streakFor } from '../lib/score';
 import { initials } from '../lib/ui';
 import { cleanText, ValidationError, validateProfilePatch, validateSupportCase } from '../lib/validation';
+import GitHubProjectsPanel from './GitHubProjectsPanel';
 
 export default function ProfileView({
   profile,
   tasks,
   audit,
   supportCases,
+  repoSubmissions,
   onSave,
   onConnectGitHub,
   onDisconnectGitHub,
+  onSubmitRepo,
+  onSyncRepos,
   onExportData,
   onCreateSupportCase,
 }: {
@@ -20,9 +25,12 @@ export default function ProfileView({
   tasks: Task[];
   audit: AuditEntry[];
   supportCases: SupportCase[];
+  repoSubmissions: RepoSubmission[];
   onSave: (patch: Partial<Profile>) => Promise<void>;
   onConnectGitHub: (handle: string, repos: string[]) => Promise<{ error: string | null }>;
   onDisconnectGitHub: () => Promise<{ error: string | null }>;
+  onSubmitRepo: (inspection: RepoInspection, verdict: RepoJudgeVerdict) => void;
+  onSyncRepos: (repos: GitHubRepo[]) => void;
   onExportData: () => void;
   onCreateSupportCase: (draft: { kind: SupportCase['kind']; subject: string; details: string }) => void;
 }) {
@@ -132,6 +140,13 @@ export default function ProfileView({
           <div><span>◈</span><strong>{level.name}</strong><small>level</small></div>
         </div>
       </section>
+
+      <GitHubProjectsPanel
+        profile={profile}
+        submissions={repoSubmissions}
+        onSubmitRepo={onSubmitRepo}
+        onSyncRepos={onSyncRepos}
+      />
 
       <div className="two-col">
         <section className="panel">

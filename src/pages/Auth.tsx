@@ -7,6 +7,7 @@ import { initials } from '../lib/ui';
 import { validGitHubHandle } from '../lib/validation';
 import GitHubAuthorizeModal from '../components/GitHubAuthorizeModal';
 import GitHubLink from '../components/GitHubLink';
+import NovaraMark from '../components/NovaraMark';
 import PublicNetworkView from '../components/PublicNetworkView';
 import UtilityControls from '../components/UtilityControls';
 import type { Role } from '../types';
@@ -317,7 +318,7 @@ export default function Auth() {
         <aside className="auth-brand">
           <div className="row between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <div className="brand-mark">
-              <span className="brand-dot">N</span>
+              <NovaraMark size={36} />
               <span>{t('brandName')} / {t('brandTag')}</span>
             </div>
             <GitHubLink showLabel className="github-credit on-dark" />

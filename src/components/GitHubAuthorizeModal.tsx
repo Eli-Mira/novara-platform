@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { usePreferences } from '../context/PreferencesContext';
 import { LIVE_URL } from '../lib/site';
+import NovaraMark from './NovaraMark';
 
 export default function GitHubAuthorizeModal({
   open,
@@ -56,7 +57,7 @@ export default function GitHubAuthorizeModal({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="oauth-header-icons" aria-hidden="true">
-          <div className="oauth-app-badge">N</div>
+          <div className="oauth-app-badge"><NovaraMark size={52} /></div>
           <span className="oauth-dashed" />
           <span className="oauth-check">✓</span>
           <span className="oauth-dashed" />
@@ -71,7 +72,7 @@ export default function GitHubAuthorizeModal({
 
         <form className="oauth-card" onSubmit={(event) => void handleSubmit(event)}>
           <div className="oauth-row">
-            <span className="oauth-mini-avatar">N</span>
+            <span className="oauth-mini-avatar"><NovaraMark size={34} /></span>
             <div>
               <strong>{t('ghAuthBy')}</strong>
               <p className="small muted">

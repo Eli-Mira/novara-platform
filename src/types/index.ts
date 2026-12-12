@@ -102,7 +102,8 @@ export type AuditAction =
   | 'score_adjustment'
   | 'retro_action'
   | 'roadmap_milestone'
-  | 'sprint_review';
+  | 'sprint_review'
+  | 'repo_judged';
 
 export interface AuditEntry {
   id: string;
@@ -267,4 +268,56 @@ export interface PortfolioItem {
   sourceSprintId?: string;
   approvedBy?: string;
   createdAt: string;
+}
+
+export interface GitHubRepo {
+  id: number;
+  name: string;
+  fullName: string;
+  htmlUrl: string;
+  homepage?: string;
+  description: string;
+  language: string;
+  stars: number;
+  forks: number;
+  openIssues: number;
+  topics: string[];
+  isFork: boolean;
+  sizeKb: number;
+  defaultBranch: string;
+  pushedAt: string;
+  updatedAt: string;
+}
+
+export interface RepoJudgeVerdict {
+  total: number;
+  pointsAwarded: number;
+  tier: 'breakthrough' | 'strong' | 'solid' | 'developing';
+  engine: 'freellmapi' | 'rubric';
+  summary: string;
+  lines: ReviewLine[];
+  strengths: string[];
+  improvements: string[];
+  judgedAt: string;
+  commitSha?: string;
+}
+
+export interface RepoSubmission {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  repoFullName: string;
+  repoName: string;
+  htmlUrl: string;
+  homepage?: string;
+  description: string;
+  language: string;
+  stars: number;
+  forks: number;
+  topics: string[];
+  pushedAt: string;
+  lastSyncedAt: string;
+  latestCommitSha?: string;
+  hasPendingUpdate?: boolean;
+  verdict: RepoJudgeVerdict;
 }

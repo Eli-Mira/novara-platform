@@ -208,6 +208,21 @@ const EN = {
   noNotifications: 'No notifications yet',
   noNotificationsSub: 'Reviews, score changes, and check-ins will appear here.',
   creatorGitHub: 'on GitHub',
+
+  // GitHub Projects & Auto-Judge
+  ghProjectsTitle: 'GitHub Projects',
+  ghProjectsSub: 'Live public repositories from your connected GitHub account. Updates on GitHub sync automatically here.',
+  ghSyncNow: 'Sync from GitHub',
+  ghSyncing: 'Syncing...',
+  ghSubmitJudge: 'Submit & Judge',
+  ghReJudge: 'Re-evaluate update',
+  ghJudging: 'Judging...',
+  ghSubmitted: 'Verified & scored',
+  ghUpdatedBadge: 'New commits synced',
+  ghQuotaLabel: 'judge runs left this hr',
+  ghConnectPrompt: 'Connect your GitHub account to pull your live repositories, auto-sync updates, and submit projects for scoring.',
+  ghNoRepos: 'No public repositories found on this GitHub account yet.',
+  ghLiveDemo: 'Live demo',
 };
 
 const AR: Record<keyof typeof EN, string> = {
@@ -418,6 +433,21 @@ const AR: Record<keyof typeof EN, string> = {
   noNotifications: 'لا توجد إشعارات حالياً',
   noNotificationsSub: 'ستظهر هنا المراجعات وتغييرات النقاط وتحديثات المتابعة.',
   creatorGitHub: 'على GitHub',
+
+  // GitHub Projects & Auto-Judge
+  ghProjectsTitle: 'مشاريع GitHub',
+  ghProjectsSub: 'مستودعاتك العامة مباشرة من حسابك المرتبط على GitHub، وأي تحديث تدفعه هناك يتزامن تلقائياً هنا.',
+  ghSyncNow: 'تحديث من GitHub',
+  ghSyncing: 'جارٍ المزامنة...',
+  ghSubmitJudge: 'تقديم وتقييم المشروع',
+  ghReJudge: 'إعادة التقييم بعد التحديث',
+  ghJudging: 'جارٍ التقييم...',
+  ghSubmitted: 'مُوثّق ومُقيَّم',
+  ghUpdatedBadge: 'تحديثات جديدة مُزامَنة',
+  ghQuotaLabel: 'محاولات تقييم متبقية هذه الساعة',
+  ghConnectPrompt: 'اربط حسابك على GitHub لعرض مستودعاتك مباشرة ومزامنة تحديثاتها وتقديمها للتقييم التلقائي.',
+  ghNoRepos: 'لم يتم العثور على مستودعات عامة في هذا الحساب بعد.',
+  ghLiveDemo: 'معاينة مباشرة',
 };
 
 export type CopyKey = keyof typeof EN;

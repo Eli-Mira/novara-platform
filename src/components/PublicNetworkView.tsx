@@ -5,6 +5,7 @@ import { HACKATHON_FORMATS, levelFor, standingsFor } from '../lib/score';
 import { useScrollReveal } from '../lib/scrollReveal';
 import { initials } from '../lib/ui';
 import GitHubLink from './GitHubLink';
+import NovaraMark from './NovaraMark';
 import UtilityControls from './UtilityControls';
 
 export default function PublicNetworkView({
@@ -54,7 +55,7 @@ export default function PublicNetworkView({
       <header className="public-nav">
         <div className="public-nav-inner">
           <div className="brand-mark dark">
-            <span className="brand-dot dark">N</span>
+            <NovaraMark size={34} variant="light" />
             <span>{t('brandName')}</span>
           </div>
           <nav className="public-nav-links" aria-label="Public sections">

@@ -6,6 +6,7 @@ import type {
   MentorshipNote,
   PortfolioItem,
   Profile,
+  RepoSubmission,
   Retro,
   Roadmap,
   Sprint,
@@ -29,6 +30,7 @@ export interface DemoState {
   portfolio: PortfolioItem[];
   announcements: Announcement[];
   supportCases: SupportCase[];
+  repoSubmissions: RepoSubmission[];
 }
 
 const isoDays = (offset: number, hour = 10) => {
@@ -87,6 +89,7 @@ export function emptyWorkspace(): DemoState {
       },
     ],
     supportCases: [],
+    repoSubmissions: [],
   };
 }
 
@@ -269,6 +272,7 @@ function normalize(state: DemoState): DemoState {
     portfolio: state.portfolio ?? [],
     announcements: state.announcements ?? [],
     supportCases: state.supportCases ?? [],
+    repoSubmissions: state.repoSubmissions ?? [],
   };
 }
 
