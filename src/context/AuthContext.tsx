@@ -267,10 +267,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (mode === 'supabase') {
         const client = supabase;
         if (!client) return { error: 'Supabase is not configured.' };
-        const redirectTo = window.location.origin + window.location.pathname;
+        const parsed = new URL(window.location.href);
+        const redirectTo = parsed.origin + parsed.pathname;
         const { error } = await client.auth.signInWithOAuth({
           provider: 'github',
-          options: { redirectTo },
+          options: { redirectTo, scopes: 'read:user' },
         });
         if (error) return { error: error.message };
         return { error: null, notice: 'Redirecting to GitHub authentication...' };
@@ -318,7 +319,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (mode === 'demo') {
         const state = loadDemo();
-        const updated: Profile = { ...profile, ...patch };
+        // Prevent post-onboarding role escalation even in local demo mode
+        const { id: _ignoreId, role: requestedRole, ...safePatch } = patch;
+        const allowRoleChange = !profile.onboarded && requestedRole !== undefined;
+        const updated: Profile = {
+          ...profile,
+          ...safePatch,
+          ...(allowRoleChange ? { role: requestedRole } : {}),
+        };
         const next = {
           ...state,
           currentUser: updated,
@@ -331,21 +339,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const client = supabase;
       if (!client) return { error: 'Supabase is not configured.' };
+      // Strict column whitelist (never allow client mass-assignment of role, id, or team_id)
       const row: Record<string, unknown> = {};
       if (patch.fullName !== undefined) row.full_name = patch.fullName;
-      if (patch.role !== undefined) row.role = patch.role;
-      if (patch.team !== undefined) row.team = patch.team;
       if (patch.onboarded !== undefined) row.onboarded = patch.onboarded;
       if (patch.major !== undefined) row.major = patch.major;
       if (patch.headline !== undefined) row.headline = patch.headline;
       if (patch.skills !== undefined) row.skills = patch.skills;
       if (patch.goals !== undefined) row.goals = patch.goals;
+      if (patch.githubHandle !== undefined) row.github_handle = patch.githubHandle ?? null;
+      if (patch.githubConnectedAt !== undefined) row.github_connected_at = patch.githubConnectedAt ?? null;
+      if (patch.githubRepos !== undefined) row.github_repos = patch.githubRepos;
 
       const { error } = await client.from('profiles').update(row).eq('id', profile.id);
-      const updated = { ...profile, ...patch };
+      if (error) return { error: error.message };
+      const { id: _ignoreId, role: _ignoreRole, ...safeClientPatch } = patch;
+      const updated = { ...profile, ...safeClientPatch };
       cacheProfile(updated);
       setProfile(updated);
-      return { error: error ? error.message : null };
+      return { error: null };
     },
     [mode, profile],
   );

@@ -1,16 +1,18 @@
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { PreferencesProvider, usePreferences } from './context/PreferencesContext';
 import Auth from './pages/Auth';
 import Dashboard from './pages/Dashboard';
 
 function Gate() {
   const { loading, profile } = useAuth();
+  const { t } = usePreferences();
 
   if (loading) {
     return (
       <div className="loading">
         <div>
           <div className="spinner" />
-          <p>Loading Novara...</p>
+          <p>{t('loading')}</p>
         </div>
       </div>
     );
@@ -22,8 +24,10 @@ function Gate() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Gate />
-    </AuthProvider>
+    <PreferencesProvider>
+      <AuthProvider>
+        <Gate />
+      </AuthProvider>
+    </PreferencesProvider>
   );
 }

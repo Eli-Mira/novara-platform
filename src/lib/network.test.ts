@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { emptyWorkspace, sampleShowcase } from './demoStore';
+import { ALL_COPY_KEYS, translate } from './i18n';
+import { canAdjustScore, canManageSprint, canPostAnnouncement, canReviewSprint } from './permissions';
+import { KUDOS_WEEKLY_LIMIT, kudosGivenThisWeek } from './score';
 import {
   validateIdeaApplication,
   validateSupportCase,
   validGitHubHandle,
   validGitHubUrl,
 } from './validation';
+import type { AuditEntry, Profile } from '../types';
 
 describe('network & GitHub validation', () => {
   it('accepts valid GitHub handles and rejects invalid ones', () => {
@@ -40,5 +44,47 @@ describe('network & GitHub validation', () => {
 
     const sample = sampleShowcase();
     expect(sample.users.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('provides complete, non-empty English and Arabic copy for every i18n key', () => {
+    expect(ALL_COPY_KEYS.length).toBeGreaterThan(80);
+    for (const key of ALL_COPY_KEYS) {
+      const en = translate('en', key);
+      const ar = translate('ar', key);
+      expect(en.trim().length, `EN key "${key}" empty`).toBeGreaterThan(0);
+      expect(ar.trim().length, `AR key "${key}" empty`).toBeGreaterThan(0);
+      if (key !== 'switchLangLabel') {
+        expect(/[\u0600-\u06FF]/.test(ar), `AR key "${key}" missing Arabic script: "${ar}"`).toBe(true);
+      }
+    }
+  });
+
+  it('enforces role boundaries and weekly kudos cap', () => {
+    const member: Profile = {
+      id: 'u-mem',
+      email: 'member@university.edu',
+      fullName: 'Student Member',
+      role: 'member',
+      onboarded: true,
+      createdAt: new Date().toISOString(),
+    };
+    expect(canAdjustScore(member).allowed).toBe(false);
+    expect(canReviewSprint(member).allowed).toBe(false);
+    expect(canManageSprint(member).allowed).toBe(false);
+    expect(canPostAnnouncement(member).allowed).toBe(false);
+
+    const now = new Date();
+    const audit: AuditEntry[] = Array.from({ length: KUDOS_WEEKLY_LIMIT }, (_, idx) => ({
+      id: 'a-' + idx,
+      actorId: member.id,
+      actorName: member.fullName,
+      action: 'kudos',
+      subjectId: 'u-other',
+      subjectName: 'Teammate',
+      delta: 2,
+      reason: 'Helpful review',
+      createdAt: now.toISOString(),
+    }));
+    expect(kudosGivenThisWeek(audit, member.id, now)).toBe(KUDOS_WEEKLY_LIMIT);
   });
 });

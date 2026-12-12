@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { usePreferences } from '../context/PreferencesContext';
 import type { AuditEntry, Idea, Profile, Task } from '../types';
 import { activityBuckets, badgesFor, completionRate, levelFor, pointsFor, relativeTime, streakFor } from '../lib/score';
 import { dueLabel, initials } from '../lib/ui';
@@ -28,6 +29,7 @@ export default function Overview({
   onOpenTask: (task: Task) => void;
   onGo: (tab: WorkspaceTab) => void;
 }) {
+  const { t, lang, dir } = usePreferences();
   const points = pointsFor(audit, profile.id);
   const level = levelFor(points);
   const streak = streakFor(tasks, profile.id);
@@ -54,9 +56,9 @@ export default function Overview({
   const recent = audit.filter((entry) => entry.subjectId === profile.id).slice(0, 3);
  const risks = deadlineRisk(mine).slice(0, 3);
  const load = workloadFor(tasks, profile.id);
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const today = new Date().toLocaleDateString(lang === 'ar' ? 'ar-EG' : undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greeting = hour < 12 ? t('greetMorning') : hour < 18 ? t('greetAfternoon') : t('greetEvening');
 
   return (
     <div className="overview">
@@ -64,31 +66,31 @@ export default function Overview({
         <div>
           <span className="tiny gold">{today}</span>
           <h1 className="serif">{greeting}, {profile.fullName.split(' ')[0]}.</h1>
-          <p className="lede">Here is the honest read on your week. No surprises, no hidden math.</p>
+          <p className="lede">{t('overviewLede')}</p>
         </div>
-        <button className="btn" type="button" onClick={() => onGo('tasks')}>Go to your tasks →</button>
+        <button className="btn" type="button" onClick={() => onGo('tasks')}>{t('goToTasks')} {dir === 'rtl' ? '←' : '→'}</button>
       </header>
 
       <div className="stat-grid">
         <div className="stat-card">
-          <span className="tiny muted">Points <i aria-hidden="true">♛</i></span>
+          <span className="tiny muted">{t('statPoints')} <i aria-hidden="true">♛</i></span>
           <strong>{points}</strong>
-          <p>{level.name} · next at {Number.isFinite(level.next) ? level.next : '—'}</p>
+          <p>{level.name} · {Number.isFinite(level.next) ? level.next : '—'}</p>
         </div>
         <div className="stat-card">
-          <span className="tiny muted">Completion <i aria-hidden="true">◎</i></span>
+          <span className="tiny muted">{t('statCompletion')} <i aria-hidden="true">◎</i></span>
           <strong>{rate}%</strong>
-          <p>{tasks.filter((task) => task.status === 'done').length} shipped · {tasks.length - tasks.filter((task) => task.status === 'done').length} open</p>
+          <p>{tasks.filter((task) => task.status === 'done').length} / {tasks.length}</p>
         </div>
         <div className="stat-card">
-          <span className="tiny muted">Streak <i aria-hidden="true">◉</i></span>
+          <span className="tiny muted">{t('statStreak')} <i aria-hidden="true">◉</i></span>
           <strong>{streak}d</strong>
           <p>{streak > 0 ? 'Keep the rhythm gentle.' : 'One finished task starts it.'}</p>
         </div>
         <div className="stat-card">
-          <span className="tiny muted">Focus this week <i aria-hidden="true">◷</i></span>
+          <span className="tiny muted">{t('statFocus')} <i aria-hidden="true">◷</i></span>
           <strong>{focusMinutes} min</strong>
-          <p>{focusMinutes > 0 ? 'Logged in focus blocks.' : 'A block is 25, 45, or 60 minutes.'}</p>
+          <p>{focusMinutes > 0 ? 'Logged in focus blocks.' : '25 / 45 / 60 min'}</p>
         </div>
       </div>
 
@@ -97,10 +99,10 @@ export default function Overview({
           <section className="panel rhythm-card">
             <div className="row between">
               <div>
-                <h2 className="serif">Your rhythm</h2>
-                <p className="small muted">Points earned across the last eight weeks.</p>
+                <h2 className="serif">{t('yourRhythm')}</h2>
+                <p className="small muted">{t('rhythmSub')}</p>
               </div>
-              <div className="rhythm-total"><strong>{points}</strong><span className="tiny">total points</span></div>
+              <div className="rhythm-total"><strong>{points}</strong><span className="tiny">{t('totalPointsLabel')}</span></div>
             </div>
             <div className="chart" role="img" aria-label="Points earned over the last eight weeks">
               {buckets.map((bucket) => (

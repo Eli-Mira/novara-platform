@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
+import { usePreferences } from '../context/PreferencesContext';
 import type { DemoState } from '../lib/demoStore';
 import { HACKATHON_FORMATS, levelFor, standingsFor } from '../lib/score';
 import { useScrollReveal } from '../lib/scrollReveal';
 import { initials } from '../lib/ui';
 import GitHubLink from './GitHubLink';
+import UtilityControls from './UtilityControls';
 
 export default function PublicNetworkView({
   state,
@@ -14,6 +16,7 @@ export default function PublicNetworkView({
   onSignIn: () => void;
   onGitHubAuth: () => void;
 }) {
+  const { t } = usePreferences();
   const rootRef = useRef<HTMLDivElement>(null);
   const [majorFilter, setMajorFilter] = useState('All');
   const [sortBy, setSortBy] = useState<'points' | 'uniqueness' | 'difficulty' | 'effort'>('points');
@@ -52,20 +55,21 @@ export default function PublicNetworkView({
         <div className="public-nav-inner">
           <div className="brand-mark dark">
             <span className="brand-dot dark">N</span>
-            <span>Novara</span>
+            <span>{t('brandName')}</span>
           </div>
           <nav className="public-nav-links" aria-label="Public sections">
-            <a href="#public-leaderboard">Leaderboard</a>
-            <a href="#public-hackathons">Hackathons</a>
-            <a href="#public-ideas">Projects</a>
+            <a href="#public-leaderboard">{t('tabLeaderboard')}</a>
+            <a href="#public-hackathons">{t('tabHackathons')}</a>
+            <a href="#public-ideas">{t('navProjects')}</a>
           </nav>
           <div className="public-nav-actions">
+            <UtilityControls compact />
             <GitHubLink showLabel className="github-credit" />
             <button className="btn ghost small" type="button" onClick={onGitHubAuth}>
-              Connect GitHub
+              {t('connectGitHub')}
             </button>
             <button className="btn gold small" type="button" onClick={onSignIn}>
-              Sign in / Join
+              {t('signInOrJoin')}
             </button>
           </div>
         </div>
@@ -74,20 +78,19 @@ export default function PublicNetworkView({
       <section className="public-hero">
         <div className="public-wrap">
           <div className="public-hero-copy" data-reveal>
-            <span className="tiny gold">Open student builder network</span>
+            <span className="tiny gold">{t('publicEyebrow')}</span>
             <h1 className="serif">
-              Build in public. Compete on <em>real</em> shipped work.
+              {t('publicHeroStart')}
+              <em>{t('publicHeroEm')}</em>
+              {t('publicHeroEnd')}
             </h1>
-            <p className="lede">
-              Every major, every studio, one transparent public scoreboard. Points reward difficulty, effort,
-              originality, verified GitHub proof, and local hackathon execution.
-            </p>
+            <p className="lede">{t('publicHeroSub')}</p>
             <div className="public-hero-cta">
               <button className="btn gold" type="button" onClick={onGitHubAuth}>
-                Join with your GitHub
+                {t('joinWithGitHub')}
               </button>
               <button className="btn ghost light-outline" type="button" onClick={onSignIn}>
-                Sign in with email
+                {t('signInWithEmail')}
               </button>
               <GitHubLink showLabel className="github-credit on-dark" />
             </div>
@@ -96,23 +99,23 @@ export default function PublicNetworkView({
           <div className="public-metrics" data-reveal>
             <div>
               <strong>{state.users.length}</strong>
-              <span>Students on network</span>
+              <span>{t('metricStudents')}</span>
             </div>
             <div>
               <strong>{majors.length - 1}</strong>
-              <span>Majors represented</span>
+              <span>{t('metricMajors')}</span>
             </div>
             <div>
               <strong>{shippedTotal}</strong>
-              <span>Verified builds shipped</span>
+              <span>{t('metricShipped')}</span>
             </div>
             <div>
               <strong>{liveHackathons.length}</strong>
-              <span>Active local hackathons</span>
+              <span>{t('metricHackathons')}</span>
             </div>
           </div>
-          <a className="scroll-cue" href="#public-leaderboard" aria-label="Scroll to public leaderboard">
-            <span>Live standings</span>
+          <a className="scroll-cue" href="#public-leaderboard" aria-label={t('liveStandings')}>
+            <span>{t('liveStandings')}</span>
             <span className="scroll-nudge" aria-hidden="true">↓</span>
           </a>
         </div>
@@ -122,23 +125,21 @@ export default function PublicNetworkView({
         <section id="public-leaderboard" className="public-section" data-reveal>
           <div className="section-heading">
             <div>
-              <span className="tiny gold">Public scoreboard</span>
-              <h2 className="serif">Network standings</h2>
-              <p className="small muted">
-                Open to everyone. Ranked by reviewed delivery, difficulty, effort, uniqueness, GitHub proof, and hackathons.
-              </p>
+              <span className="tiny gold">{t('publicScoreboardEyebrow')}</span>
+              <h2 className="serif">{t('networkStandingsTitle')}</h2>
+              <p className="small muted">{t('networkStandingsSub')}</p>
             </div>
             <div className="row">
-              <select aria-label="Filter standings by major" value={majorFilter} onChange={(event) => setMajorFilter(event.target.value)}>
+              <select aria-label={t('allMajors')} value={majorFilter} onChange={(event) => setMajorFilter(event.target.value)}>
                 {majors.map((major) => (
-                  <option key={major} value={major}>{major === 'All' ? 'All majors' : major}</option>
+                  <option key={major} value={major}>{major === 'All' ? t('allMajors') : major}</option>
                 ))}
               </select>
-              <select aria-label="Sort standings" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}>
-                <option value="points">Sort: Total points</option>
-                <option value="uniqueness">Sort: Uniqueness</option>
-                <option value="difficulty">Sort: Difficulty</option>
-                <option value="effort">Sort: Effort</option>
+              <select aria-label={t('sortPoints')} value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}>
+                <option value="points">{t('sortPrefix')}{t('sortPoints')}</option>
+                <option value="uniqueness">{t('sortPrefix')}{t('sortUniqueness')}</option>
+                <option value="difficulty">{t('sortPrefix')}{t('sortDifficulty')}</option>
+                <option value="effort">{t('sortPrefix')}{t('sortEffort')}</option>
               </select>
             </div>
           </div>
@@ -146,13 +147,11 @@ export default function PublicNetworkView({
 
           {podium.length === 0 ? (
             <section className="panel empty-state" data-reveal>
-              <h3 className="serif">The #1 spot is open</h3>
-              <p className="small muted">
-                No fake accounts here. Join with your GitHub or email, ship your first verified build or Light Hack, and open the leaderboard.
-              </p>
+              <h3 className="serif">{t('openSpotTitle')}</h3>
+              <p className="small muted">{t('openSpotSub')}</p>
               <div className="row" style={{ marginTop: 14, justifyContent: 'center' }}>
-                <button className="btn gold small" type="button" onClick={onGitHubAuth}>Join with GitHub</button>
-                <button className="btn ghost small" type="button" onClick={onSignIn}>Create account</button>
+                <button className="btn gold small" type="button" onClick={onGitHubAuth}>{t('joinWithGitHub')}</button>
+                <button className="btn ghost small" type="button" onClick={onSignIn}>{t('createAccountBtn')}</button>
               </div>
             </section>
           ) : (
@@ -175,12 +174,12 @@ export default function PublicNetworkView({
                       </div>
                       <div className="podium-score">
                         <strong>{row.points}</strong>
-                        <span className="tiny muted">verified pts</span>
+                        <span className="tiny muted">{t('verifiedPts')}</span>
                       </div>
                       <div className="dim-pills">
-                        <span>Diff {row.avgDifficulty || '—'}/5</span>
-                        <span>Effort {row.avgEffort || '—'}/5</span>
-                        <span>Unique {row.avgUniqueness || '—'}/5</span>
+                        <span>{t('sortDifficulty')} {row.avgDifficulty || '—'}/5</span>
+                        <span>{t('sortEffort')} {row.avgEffort || '—'}/5</span>
+                        <span>{t('sortUniqueness')} {row.avgUniqueness || '—'}/5</span>
                       </div>
                       {row.member.githubHandle && (
                         <a
@@ -221,7 +220,7 @@ export default function PublicNetworkView({
                             )}
                           </div>
                           <span className="tiny muted">
-                            {row.member.major ?? 'Undeclared'} · {row.member.team ?? 'Independent'} · {row.shipped} shipped · {row.hackathons} hackathons · Diff {row.avgDifficulty || '—'} · Effort {row.avgEffort || '—'} · Unique {row.avgUniqueness || '—'}
+                            {row.member.major ?? 'Undeclared'} · {row.member.team ?? 'Independent'} · {row.shipped} · {row.hackathons} {t('tabHackathons')}
                           </span>
                           <div className="score-bar">
                             <span style={{ width: Math.max(4, (row.points / maxPoints) * 100) + '%' }} />
@@ -229,7 +228,7 @@ export default function PublicNetworkView({
                         </div>
                         <div className="score-points">
                           <strong>{row.points}</strong>
-                          <span>{row.githubProofCount} GH proof</span>
+                          <span>{row.githubProofCount} GitHub</span>
                         </div>
                       </div>
                     );
@@ -243,11 +242,11 @@ export default function PublicNetworkView({
         <section id="public-hackathons" className="public-section" data-reveal>
           <div className="section-heading">
             <div>
-              <span className="tiny gold">Local hackathons</span>
-              <h2 className="serif">Ship fast, get studied, level up</h2>
-              <p className="small muted">Light Hacks (2h), Deep Hacks (4–8h), and Review Hacks (1–3h) feeding directly into the public leaderboard.</p>
+              <span className="tiny gold">{t('localHackathonsEyebrow')}</span>
+              <h2 className="serif">{t('localHackathonsTitle')}</h2>
+              <p className="small muted">{t('localHackathonsSub')}</p>
             </div>
-            <button className="btn ghost small" type="button" onClick={onSignIn}>Enter a hackathon</button>
+            <button className="btn ghost small" type="button" onClick={onSignIn}>{t('enterHackathon')}</button>
           </div>
           <div className="hairline-reveal" data-reveal />
           <div className="public-card-grid">
@@ -262,9 +261,9 @@ export default function PublicNetworkView({
                   <h3 className="serif" style={{ marginTop: 12, fontSize: '1.5rem' }}>{sprint.name}</h3>
                   <p className="small muted" style={{ marginTop: 6 }}>{sprint.theme}</p>
                   <div className="tag-row" style={{ marginTop: 14 }}>
-                    <span className="tag">Up to +{format.maxPoints} pts</span>
-                    <span className="tag">{sprint.submissions.length} builds</span>
-                    <span className="tag">Code {sprint.joinCode}</span>
+                    <span className="tag">{t('upToPrefix')}{format.maxPoints} {t('pts')}</span>
+                    <span className="tag">{sprint.submissions.length} {t('buildsCount')}</span>
+                    <span className="tag">{t('codePrefix')} {sprint.joinCode}</span>
                   </div>
                 </article>
               );
@@ -275,17 +274,17 @@ export default function PublicNetworkView({
         <section id="public-ideas" className="public-section" data-reveal>
           <div className="section-heading">
             <div>
-              <span className="tiny gold">Open campus projects</span>
-              <h2 className="serif">Find builders across every major</h2>
-              <p className="small muted">Pitch problems, vote on high-conviction scopes, and apply to join student studios.</p>
+              <span className="tiny gold">{t('openProjectsEyebrow')}</span>
+              <h2 className="serif">{t('openProjectsTitle')}</h2>
+              <p className="small muted">{t('openProjectsSub')}</p>
             </div>
-            <button className="btn gold small" type="button" onClick={onSignIn}>Sign in to apply or pitch</button>
+            <button className="btn gold small" type="button" onClick={onSignIn}>{t('signInToApply')}</button>
           </div>
           <div className="hairline-reveal" data-reveal />
           {state.ideas.length === 0 ? (
             <section className="panel empty-state" data-reveal>
-              <h3 className="serif">No projects pitched yet</h3>
-              <p className="small muted">Sign in to post the first real campus project and recruit teammates from any major.</p>
+              <h3 className="serif">{t('noProjectsYet')}</h3>
+              <p className="small muted">{t('noProjectsSub')}</p>
             </section>
           ) : (
             <div className="public-card-grid">
@@ -293,7 +292,7 @@ export default function PublicNetworkView({
                 <article className="panel" key={idea.id} data-reveal style={{ transitionDelay: index * 60 + 'ms' }}>
                   <div className="row between">
                     <span className="pill">{idea.category}</span>
-                    <span className="tiny gold">↑ {idea.votes} votes</span>
+                    <span className="tiny gold">↑ {idea.votes} {t('votesCount')}</span>
                   </div>
                   <h3 className="serif" style={{ marginTop: 12, fontSize: '1.45rem' }}>{idea.title}</h3>
                   <p className="small muted" style={{ marginTop: 6 }}>{idea.body}</p>

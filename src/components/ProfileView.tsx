@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { usePreferences } from '../context/PreferencesContext';
 import type { AuditEntry, Profile, SupportCase, Task } from '../types';
 import { badgesFor, levelFor, pointsFor, relativeTime, streakFor } from '../lib/score';
 import { initials } from '../lib/ui';
@@ -25,6 +26,7 @@ export default function ProfileView({
   onExportData: () => void;
   onCreateSupportCase: (draft: { kind: SupportCase['kind']; subject: string; details: string }) => void;
 }) {
+  const { t } = usePreferences();
   const [headline, setHeadline] = useState(profile.headline ?? '');
   const [major, setMajor] = useState(profile.major ?? 'Computer Science');
   const [skills, setSkills] = useState((profile.skills ?? []).join(', '));
@@ -97,11 +99,11 @@ export default function ProfileView({
     <div className="profile-view">
       <header className="page-head">
         <div>
-          <span className="tiny gold">Profile</span>
-          <h1 className="serif">The proof, not the pitch.</h1>
-          <p className="lede">Skills, GitHub account, reviewed work, and your personal data export.</p>
+          <span className="tiny gold">{t('eyebrowProfile')}</span>
+          <h1 className="serif">{t('titleProfile')}</h1>
+          <p className="lede">{t('subProfile')}</p>
         </div>
-        <button className="btn ghost small" type="button" onClick={onExportData}>Export my data (JSON) ↓</button>
+        <button className="btn ghost small" type="button" onClick={onExportData}>{t('exportJson')} ↓</button>
       </header>
 
       <section className="panel profile-hero" data-reveal>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePreferences } from '../context/PreferencesContext';
 import type { Profile, Rating, Sprint, SprintFormat, SprintReview, SprintSubmission } from '../types';
 import {
   DIFFICULTY_LABELS,
@@ -47,6 +48,7 @@ export default function HackathonHub({
   }) => void;
   onPublishReview: (submission: SprintSubmission, sprint: Sprint, review: SprintReview) => void;
 }) {
+  const { t } = usePreferences();
   const canManage = profile.role !== 'member';
   const [viewMode, setViewMode] = useState<'active' | 'archive'>('active');
   const visibleSprints = sprints.filter((item) => (viewMode === 'archive' ? item.status === 'closed' : item.status !== 'closed'));
@@ -79,15 +81,15 @@ export default function HackathonHub({
       <div className="row between" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div className="seg-toggle" role="group" aria-label="Hackathon filter">
           <button type="button" className={viewMode === 'active' ? 'on' : ''} onClick={() => setViewMode('active')}>
-            Active ({sprints.length - archivedCount})
+            {t('active')} ({sprints.length - archivedCount})
           </button>
           <button type="button" className={viewMode === 'archive' ? 'on' : ''} onClick={() => setViewMode('archive')}>
-            Archive ({archivedCount})
+            {t('archive')} ({archivedCount})
           </button>
         </div>
         {canManage && (
           <button className="btn gold small" type="button" onClick={() => { setSprintError(null); setCreating((value) => !value); }}>
-            {creating ? 'Close form' : '+ Launch local hackathon'}
+            {creating ? t('closeForm') : t('launchHackathon')}
           </button>
         )}
       </div>

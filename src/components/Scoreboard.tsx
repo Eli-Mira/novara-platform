@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePreferences } from '../context/PreferencesContext';
 import type { AuditEntry, Profile, Sprint, Task } from '../types';
 import { levelFor, MAX_TASK_REWARD, relativeTime, standingsFor } from '../lib/score';
 import { initials } from '../lib/ui';
@@ -20,6 +21,7 @@ export default function Scoreboard({
   audit: AuditEntry[];
   onOpenAppeal?: () => void;
 }) {
+  const { t } = usePreferences();
   const [scope, setScope] = useState<'network' | 'team'>('network');
   const [majorFilter, setMajorFilter] = useState('All');
   const [sortBy, setSortBy] = useState<SortKey>('points');
@@ -104,31 +106,29 @@ export default function Scoreboard({
         <section className="panel" data-reveal>
           <div className="row between" style={{ flexWrap: 'wrap', gap: 12 }}>
             <div>
-              <h2 className="serif">Public network leaderboard</h2>
-              <p className="small muted">
-                Open competition across every student and major. Every point is backed by difficulty, effort, uniqueness, and review proof.
-              </p>
+              <h2 className="serif">{t('publicLeaderboardHeading')}</h2>
+              <p className="small muted">{t('publicLeaderboardSub')}</p>
             </div>
             <div className="row" style={{ flexWrap: 'wrap' }}>
               <div className="seg-toggle" role="group" aria-label="Leaderboard scope">
                 <button type="button" className={scope === 'network' ? 'on' : ''} onClick={() => setScope('network')}>
-                  All students ({members.length})
+                  {t('allStudents')} ({members.length})
                 </button>
                 <button type="button" className={scope === 'team' ? 'on' : ''} onClick={() => setScope('team')}>
-                  My team
+                  {t('myTeam')}
                 </button>
               </div>
-              <select aria-label="Filter by major" value={majorFilter} onChange={(event) => setMajorFilter(event.target.value)}>
+              <select aria-label={t('allMajors')} value={majorFilter} onChange={(event) => setMajorFilter(event.target.value)}>
                 {majors.map((major) => (
-                  <option key={major} value={major}>{major === 'All' ? 'All majors' : major}</option>
+                  <option key={major} value={major}>{major === 'All' ? t('allMajors') : major}</option>
                 ))}
               </select>
-              <select aria-label="Sort leaderboard" value={sortBy} onChange={(event) => setSortBy(event.target.value as SortKey)}>
-                <option value="points">Total points</option>
-                <option value="uniqueness">Uniqueness</option>
-                <option value="difficulty">Difficulty</option>
-                <option value="effort">Effort</option>
-                <option value="hackathons">Hackathons</option>
+              <select aria-label={t('sortPoints')} value={sortBy} onChange={(event) => setSortBy(event.target.value as SortKey)}>
+                <option value="points">{t('sortPoints')}</option>
+                <option value="uniqueness">{t('sortUniqueness')}</option>
+                <option value="difficulty">{t('sortDifficulty')}</option>
+                <option value="effort">{t('sortEffort')}</option>
+                <option value="hackathons">{t('sortHackathons')}</option>
               </select>
             </div>
           </div>
@@ -178,7 +178,7 @@ export default function Scoreboard({
             <span>High competition, transparent math. Nobody is ever auto-removed for a low rank — disputes go through audited appeals.</span>
             {onOpenAppeal && (
               <button className="btn ghost small" type="button" onClick={onOpenAppeal}>
-                Appeal a score
+                {t('appealScore')}
               </button>
             )}
           </div>
@@ -187,7 +187,7 @@ export default function Scoreboard({
         <aside className="stack">
           <section className="panel" data-reveal>
             <div className="row between">
-              <h2 className="serif">Multi-factor scoring</h2>
+              <h2 className="serif">{t('multiFactorScoring')}</h2>
               <span className="tiny muted">Cap {MAX_TASK_REWARD}/task</span>
             </div>
             <ul className="points-key">
@@ -205,8 +205,8 @@ export default function Scoreboard({
 
           <section className="panel" data-reveal>
             <div className="row between">
-              <h2 className="serif">Public audit ledger</h2>
-              <span className="tiny muted">{audit.length} entries</span>
+              <h2 className="serif">{t('publicAuditLedger')}</h2>
+              <span className="tiny muted">{audit.length}</span>
             </div>
             {recent.length === 0 ? (
               <p className="small muted">No score events yet. Completed, reviewed builds appear here automatically.</p>

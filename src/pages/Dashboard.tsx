@@ -1,9 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { usePreferences } from '../context/PreferencesContext';
+import type { CopyKey } from '../lib/i18n';
 import { loadDemo, saveDemo, uid } from '../lib/demoStore';
 import type { DemoState } from '../lib/demoStore';
 import { createTaskRepository } from '../lib/taskRepository';
 import { supabase as supabaseClient } from '../lib/supabase';
+import {
+  canAdjustScore,
+  canEditTask,
+  canManageSprint,
+  canPostAnnouncement,
+  canReviewSprint,
+} from '../lib/permissions';
 import type {
   Announcement,
   AppNotification,
@@ -24,7 +33,15 @@ import type {
   TaskStatus,
 } from '../types';
 import { initials, teamMembers } from '../lib/ui';
-import { HACKATHON_FORMATS, pointsFor, relativeTime, rewardFor } from '../lib/score';
+import {
+  evaluateHackathonSubmission,
+  HACKATHON_FORMATS,
+  KUDOS_WEEKLY_LIMIT,
+  kudosGivenThisWeek,
+  pointsFor,
+  relativeTime,
+  rewardFor,
+} from '../lib/score';
 import { useScrollReveal } from '../lib/scrollReveal';
 import TaskList, { type TaskDraft } from '../components/TaskList';
 import IdeaBoard, { type IdeaDraft } from '../components/IdeaBoard';
@@ -38,42 +55,44 @@ import HackathonHub from '../components/HackathonHub';
 import RoadmapView from '../components/RoadmapView';
 import PortfolioView from '../components/PortfolioView';
 import TeamRoom from '../components/TeamRoom';
+import GitHubAuthorizeModal from '../components/GitHubAuthorizeModal';
 import GitHubLink from '../components/GitHubLink';
+import UtilityControls from '../components/UtilityControls';
 
 type Tab = WorkspaceTab;
 
-const navGroups: { label: string; items: { id: Tab; label: string; short?: string; icon: string; adminOnly?: boolean }[] }[] = [
+const navGroups: { labelKey: CopyKey; items: { id: Tab; labelKey: CopyKey; icon: string; adminOnly?: boolean }[] }[] = [
   {
-    label: 'Workspace',
+    labelKey: 'navWorkspace',
     items: [
-      { id: 'overview', label: 'Overview', icon: '◈' },
-      { id: 'tasks', label: 'Tasks', icon: '☰' },
-      { id: 'discover', label: 'Discover', icon: '◎' },
-      { id: 'team', label: 'Teams', icon: '⬡' },
- { id: 'sprints', label: 'Sprints', icon: '✦' },
+      { id: 'overview', labelKey: 'tabOverview', icon: '◈' },
+      { id: 'tasks', labelKey: 'tabTasks', icon: '☰' },
+      { id: 'discover', labelKey: 'tabDiscover', icon: '◎' },
+      { id: 'team', labelKey: 'tabTeams', icon: '⬡' },
+      { id: 'sprints', labelKey: 'tabHackathons', icon: '✦' },
     ],
   },
   {
-    label: 'Account',
+    labelKey: 'navAccount',
     items: [
-      { id: 'scoreboard', label: 'Scoreboard', short: 'Scores', icon: '♛' },
- { id: 'profile', label: 'Profile', icon: '◯' },
-      { id: 'notifications', label: 'Notifications', short: 'Alerts', icon: '◔' },
-      { id: 'admin', label: 'Admin', icon: '◇', adminOnly: true },
+      { id: 'scoreboard', labelKey: 'tabLeaderboard', icon: '♛' },
+      { id: 'profile', labelKey: 'tabProfile', icon: '◯' },
+      { id: 'notifications', labelKey: 'tabAlerts', icon: '◔' },
+      { id: 'admin', labelKey: 'tabAdmin', icon: '◇', adminOnly: true },
     ],
   },
 ];
 
-const titles: Record<Tab, { eyebrow: string; title: string; sub: string }> = {
-  overview: { eyebrow: '', title: '', sub: '' },
-  tasks: { eyebrow: 'Sprint board', title: 'Tasks', sub: 'A shared definition of done, assigned to a person, with a date.' },
-  discover: { eyebrow: 'Discovery', title: 'Project board', sub: 'Real problems, honest scopes, and the skills each idea still needs.' },
-  team: { eyebrow: 'Workspace', title: 'Teams', sub: 'Small groups, explicit roles, shared accountability.' },
-  sprints: { eyebrow: 'Local hackathons', title: 'Hackathons', sub: 'Light (2h), Deep (4–8h), and Review (1–3h) challenges with a 5-dimension rubric and public points.' },
-  scoreboard: { eyebrow: 'Competition', title: 'Public Leaderboard', sub: 'Open network standings weighted by difficulty, effort, uniqueness, GitHub proof, and hackathons.' },
-  profile: { eyebrow: 'Profile', title: 'The proof, not the pitch.', sub: 'Skills, goals, and reviewed work.' },
-  notifications: { eyebrow: 'Inbox', title: 'Notifications', sub: 'Reviews, score events, and support notes.' },
-  admin: { eyebrow: 'Admin', title: 'Platform health', sub: 'Support signals, review queue, and every score change.' },
+const titleKeys: Record<Tab, { eyebrow?: CopyKey; title?: CopyKey; sub?: CopyKey }> = {
+  overview: {},
+  tasks: { eyebrow: 'eyebrowTasks', title: 'titleTasks', sub: 'subTasks' },
+  discover: { eyebrow: 'eyebrowDiscover', title: 'titleDiscover', sub: 'subDiscover' },
+  team: { eyebrow: 'eyebrowTeams', title: 'titleTeams', sub: 'subTeams' },
+  sprints: { eyebrow: 'eyebrowHackathons', title: 'titleHackathons', sub: 'subHackathons' },
+  scoreboard: { eyebrow: 'eyebrowLeaderboard', title: 'titleLeaderboard', sub: 'subLeaderboard' },
+  profile: { eyebrow: 'eyebrowProfile', title: 'titleProfile', sub: 'subProfile' },
+  notifications: { eyebrow: 'eyebrowAlerts', title: 'titleAlerts', sub: 'subAlerts' },
+  admin: { eyebrow: 'eyebrowAdmin', title: 'titleAdmin', sub: 'subAdmin' },
 };
 
 const nextDue = (recurrence: Task['recurrence'], dueDate?: string) => {
@@ -85,17 +104,16 @@ const nextDue = (recurrence: Task['recurrence'], dueDate?: string) => {
 };
 
 export default function Dashboard() {
-  const { profile, signOut, mode, updateProfile, connectGitHub, disconnectGitHub } = useAuth();
+  const { profile, signOut, mode, updateProfile, connectGitHub, disconnectGitHub, signInWithGitHub } = useAuth();
+  const { t } = usePreferences();
   const contentRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [state, setState] = useState<DemoState>(() => loadDemo());
   const [selected, setSelected] = useState<Task | null>(null);
+  const [ghModalOpen, setGhModalOpen] = useState(false);
+  const [ghBusy, setGhBusy] = useState(false);
+  const [ghError, setGhError] = useState<string | null>(null);
   useScrollReveal(contentRef, tab);
-  const [theme, setTheme] = useState<'paper' | 'midnight'>(() => {
-    const saved = localStorage.getItem('novara_theme_v1');
-    if (saved === 'midnight' || saved === 'paper') return saved;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight' : 'paper';
-  });
   const [focusMinutes, setFocusMinutes] = useState(() => {
     try {
       const raw = localStorage.getItem('novara_focus_v1');
@@ -111,11 +129,6 @@ export default function Dashboard() {
     if (html) html.scrollTop = 0;
     window.scrollTo(0, 0);
   }, [tab]);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem('novara_theme_v1', theme);
-  }, [theme]);
 
   const members = useMemo(
     () => (profile ? teamMembers(state.users, profile) : state.users),
@@ -296,6 +309,8 @@ export default function Dashboard() {
   }
 
   function deleteTask(id: string) {
+    const target = state.tasks.find((task) => task.id === id);
+    if (!target || !canEditTask(profile!, target).allowed) return;
     const next = { ...state, tasks: state.tasks.filter((task) => task.id !== id) };
     repo.deleteTask(id, next).then(setState).catch((error) => console.error('Task delete failed', error));
     if (selected?.id === id) setSelected(null);
@@ -333,12 +348,16 @@ export default function Dashboard() {
   }
 
   function setIdeaStatus(id: string, status: Idea['status']) {
+    const target = state.ideas.find((idea) => idea.id === id);
+    if (!target) return;
+    if (profile!.role === 'member' && target.authorId !== profile!.id) return;
     commit({ ...state, ideas: state.ideas.map((idea) => (idea.id === id ? { ...idea, status } : idea)) });
   }
 
   function applyToIdea(ideaId: string, draft: { role: string; note: string }) {
     const target = state.ideas.find((idea) => idea.id === ideaId);
     if (!target) return;
+    if ((target.applications ?? []).some((entry) => entry.applicantId === profile!.id)) return;
     const application: IdeaApplication = {
       id: uid('app'),
       ideaId,
@@ -394,12 +413,22 @@ export default function Dashboard() {
   }
 
   async function saveProfile(patch: Partial<Profile>) {
-    await updateProfile(patch);
-    const updated = { ...profile!, ...patch };
+    // Whitelist safe user-editable fields (prevent role/id mass assignment)
+    const safePatch: Partial<Profile> = {
+      ...(patch.fullName !== undefined ? { fullName: patch.fullName } : {}),
+      ...(patch.headline !== undefined ? { headline: patch.headline } : {}),
+      ...(patch.major !== undefined ? { major: patch.major } : {}),
+      ...(patch.skills !== undefined ? { skills: patch.skills } : {}),
+      ...(patch.goals !== undefined ? { goals: patch.goals } : {}),
+    };
+    await updateProfile(safePatch);
+    const updated = { ...profile!, ...safePatch };
     commit({ ...state, users: state.users.map((user) => (user.id === updated.id ? updated : user)), currentUser: updated });
   }
 
   function kudos(member: Profile) {
+    if (member.id === profile!.id) return;
+    if (kudosGivenThisWeek(state.audit, profile!.id) >= KUDOS_WEEKLY_LIMIT) return;
     const entry = auditEntry({ action: 'kudos', subject: member, delta: 2, reason: 'Recognised by a teammate for visible help.' });
     commit({
       ...state,
@@ -409,20 +438,24 @@ export default function Dashboard() {
   }
 
   function checkIn(member: Profile, note: string) {
-    const entry = auditEntry({ action: 'check_in', subject: member, delta: 0, reason: 'Support check-in: ' + note });
+    if (!canReview || !note.trim()) return;
+    const entry = auditEntry({ action: 'check_in', subject: member, delta: 0, reason: 'Support check-in: ' + note.trim() });
     commit({
       ...state,
       audit: [entry, ...state.audit],
-      notifications: [notify(member.id, 'A check-in from ' + profile!.fullName, note, 'support'), ...state.notifications],
+      notifications: [notify(member.id, 'A check-in from ' + profile!.fullName, note.trim(), 'support'), ...state.notifications],
     });
   }
 
   function adjust(member: Profile, delta: number, reason: string) {
-    const entry = auditEntry({ action: 'score_adjustment', subject: member, delta, reason: 'Manual adjustment: ' + reason });
+    if (!canAdjustScore(profile!).allowed) return;
+    const cleanReason = reason.trim();
+    if (!Number.isInteger(delta) || delta === 0 || delta < -100 || delta > 100 || cleanReason.length < 5) return;
+    const entry = auditEntry({ action: 'score_adjustment', subject: member, delta, reason: 'Manual adjustment: ' + cleanReason });
     commit({
       ...state,
       audit: [entry, ...state.audit],
-      notifications: [notify(member.id, 'Your score was adjusted', (delta > 0 ? '+' : '') + delta + ' points · ' + reason + ' · see the ledger for the reason.', 'score'), ...state.notifications],
+      notifications: [notify(member.id, 'Your score was adjusted', (delta > 0 ? '+' : '') + delta + ' points · ' + cleanReason + ' · see the ledger for the reason.', 'score'), ...state.notifications],
     });
   }
 
@@ -553,11 +586,12 @@ export default function Dashboard() {
   }
 
   function toggleSprintRun(sprint: Sprint) {
+    if (!canManageSprint(profile!).allowed) return;
     commit({ ...state, sprints: state.sprints.map((item) => (item.id === sprint.id ? { ...item, runMode: !item.runMode } : item)) });
   }
 
   function setSprintStatus(sprint: Sprint, status: Sprint['status']) {
-    if (profile!.role === 'member') return;
+    if (!canManageSprint(profile!).allowed) return;
     commit({ ...state, sprints: state.sprints.map((item) => (item.id === sprint.id ? { ...item, status } : item)) });
   }
 
@@ -576,6 +610,7 @@ export default function Dashboard() {
   }
 
   function createSprint(draft: { name: string; theme: string; format: SprintFormat; startAt: string; endAt: string }) {
+    if (!canManageSprint(profile!).allowed) return;
     const today = new Date().toISOString().slice(0, 10);
     const defaultChecklist =
       draft.format === 'review'
@@ -651,12 +686,15 @@ export default function Dashboard() {
     commit({ ...state, sprints, notifications });
   }
 
-  function publishReview(submission: SprintSubmission, sprint: Sprint, result: SprintReview) {
+  function publishReview(submission: SprintSubmission, sprint: Sprint, _clientPreview: SprintReview) {
+    if (!canReviewSprint(profile!).allowed) return;
     if (submission.authorId === profile!.id || submission.review) return;
-    const pointsAwarded = result.pointsAwarded ?? 0;
+    // Re-evaluate rubric deterministically at the boundary instead of trusting client-supplied score numbers
+    const computed = evaluateHackathonSubmission(submission, sprint);
+    const pointsAwarded = computed.pointsAwarded ?? 0;
     const review: SprintReview = {
-      ...result,
-      lines: result.lines.map((line) => ({ ...line })),
+      ...computed,
+      lines: computed.lines.map((line) => ({ ...line })),
       publishedBy: profile!.fullName,
       publishedAt: new Date().toISOString(),
     };
@@ -783,7 +821,8 @@ function toggleRetroAction(retroId: string, actionId: string) {
 }
 
 function announce(draft: { title: string; body: string; tier: Announcement['tier'] }) {
- const item: Announcement = {
+  if (!canPostAnnouncement(profile!).allowed) return;
+  const item: Announcement = {
  id: uid('an'),
  authorId: profile!.id,
  authorName: profile!.fullName,
@@ -816,21 +855,38 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
  const myPortfolio = state.portfolio.filter((item) => item.ownerId === profile.id);
  const myMentorship = state.mentorship.filter((note) => note.mentorId === profile.id || note.menteeId === profile.id);
 
+  async function handleModalGitHubAuthorize(input: { handle: string; fullName: string }) {
+    setGhBusy(true);
+    setGhError(null);
+    const res =
+      mode === 'supabase'
+        ? await signInWithGitHub()
+        : await handleConnectGitHub(input.handle, profile!.githubRepos ?? []);
+    setGhBusy(false);
+    if (res.error) {
+      setGhError(res.error);
+      return;
+    }
+    setGhModalOpen(false);
+  }
+
+  const activeTitle = titleKeys[tab];
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="side-brand">
           <div className="brand-mark">
             <span className="brand-dot">N</span>
-            <span>Novara</span>
+            <span>{t('brandName')}</span>
           </div>
-          <span className="tiny side-sub">Student OS</span>
+          <span className="tiny side-sub">{t('studentOs')}</span>
         </div>
 
         <nav aria-label="Primary">
           {visibleGroups.map((group) => (
-            <div className="nav-group" key={group.label}>
-              <span className="nav-label">{group.label}</span>
+            <div className="nav-group" key={group.labelKey}>
+              <span className="nav-label">{t(group.labelKey)}</span>
               {group.items.map((item) => (
                 <button
                   key={item.id}
@@ -840,7 +896,7 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
                   onClick={() => setTab(item.id)}
                 >
                   <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-                  <span className="nav-text"><span className="nav-long">{item.label}</span><span className="nav-short">{item.short ?? item.label}</span></span>
+                  <span className="nav-text"><span className="nav-long">{t(item.labelKey)}</span><span className="nav-short">{t(item.labelKey)}</span></span>
                   {item.id === 'notifications' && unread > 0 && <span className="nav-badge">{unread}</span>}
                 </button>
               ))}
@@ -853,36 +909,38 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
             <span className="avatar">{initials(profile.fullName)}</span>
             <div>
               <strong>{profile.fullName}</strong>
-              <span className="tiny">{pointsFor(state.audit, profile.id)} points · {profile.role}</span>
+              <span className="tiny">{pointsFor(state.audit, profile.id)} {t('points')} · {profile.role}</span>
             </div>
           </div>
           <GitHubLink className="icon-btn light github-link" />
- <button className="icon-btn light theme-side" type="button" aria-label="Toggle dark theme" onClick={() => setTheme(theme === 'paper' ? 'midnight' : 'paper')}>
- {theme === 'paper' ? '◐' : '☼'}
- </button>
-          <button className="icon-btn light" type="button" aria-label="Sign out" onClick={() => void signOut()}>⇥</button>
+          <button className="icon-btn light" type="button" aria-label={t('signOut')} title={t('signOut')} onClick={() => void signOut()}>⇥</button>
         </div>
       </aside>
 
       <div className="app-main">
         <header className="topbar">
           <div className="topbar-title">
-            <span className="tiny muted">{profile.team ?? 'Novara workspace'}</span>
- <strong>{titles[tab].title || 'Workspace'}</strong>
+            <span className="tiny muted">{profile.team ?? t('brandName')}</span>
+            <strong>{activeTitle.title ? t(activeTitle.title) : t('navWorkspace')}</strong>
           </div>
           <div className="topbar-actions">
             <button
               className="btn ghost small topbar-gh-btn"
               type="button"
-              onClick={() => setTab('profile')}
-              title={profile.githubHandle ? 'Connected GitHub account: @' + profile.githubHandle : 'Connect your GitHub account'}
+              onClick={() => {
+                if (profile.githubHandle) {
+                  setTab('profile');
+                } else {
+                  setGhError(null);
+                  setGhModalOpen(true);
+                }
+              }}
+              title={profile.githubHandle ? '@' + profile.githubHandle : t('connectGitHub')}
             >
-              {profile.githubHandle ? '@' + profile.githubHandle : 'Connect GitHub'}
+              {profile.githubHandle ? '@' + profile.githubHandle : t('connectGitHub')}
             </button>
-            <button className="icon-btn" type="button" aria-label="Toggle dark theme" onClick={() => setTheme(theme === 'paper' ? 'midnight' : 'paper')}>
-              {theme === 'paper' ? '◐' : '☼'}
-            </button>
-            <button className="icon-btn" type="button" aria-label={unread + ' unread notifications'} onClick={() => setTab('notifications')}>
+            <UtilityControls compact />
+            <button className="icon-btn" type="button" aria-label={unread + ' ' + t('tabAlerts')} onClick={() => setTab('notifications')}>
               ◔{unread > 0 && <span className="dot" />}
             </button>
             <button className="topbar-user" type="button" onClick={() => setTab('profile')}>
@@ -911,11 +969,11 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
             <div className="tasks-view">
               <header className="page-head">
                 <div>
-                  <span className="tiny gold">{titles.tasks.eyebrow}</span>
-                  <h1 className="serif">{titles.tasks.title}</h1>
-                  <p className="lede">{titles.tasks.sub}</p>
+                  <span className="tiny gold">{t('eyebrowTasks')}</span>
+                  <h1 className="serif">{t('titleTasks')}</h1>
+                  <p className="lede">{t('subTasks')}</p>
                 </div>
-                <span className="tiny muted">{mode === 'demo' ? 'Demo workspace · local persistence' : 'Live workspace'}</span>
+                <span className="tiny muted">{mode === 'demo' ? t('demoWorkspaceTag') : t('liveWorkspaceTag')}</span>
               </header>
               <TaskList
                 tasks={state.tasks}
@@ -933,9 +991,9 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
             <div className="discover-view">
               <header className="page-head">
                 <div>
-                  <span className="tiny gold">{titles.discover.eyebrow}</span>
-                  <h1 className="serif">{titles.discover.title}</h1>
-                  <p className="lede">{titles.discover.sub}</p>
+                  <span className="tiny gold">{t('eyebrowDiscover')}</span>
+                  <h1 className="serif">{t('titleDiscover')}</h1>
+                  <p className="lede">{t('subDiscover')}</p>
                 </div>
               </header>
               <IdeaBoard
@@ -951,120 +1009,120 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
           )}
 
           {tab === 'team' && (
- <div className="team-view">
- <TeamView profile={profile} members={members} tasks={state.tasks} audit={state.audit} onKudos={kudos} onGoTasks={() => setTab('tasks')} />
- <TeamRoom
- profile={profile}
- retros={state.retros}
- announcements={state.announcements}
- sprints={state.sprints}
- onCreateRetro={createRetro}
- onToggleAction={toggleRetroAction}
- onAnnounce={announce}
- />
- </div>
+            <div className="team-view">
+              <TeamView profile={profile} members={members} tasks={state.tasks} audit={state.audit} onKudos={kudos} onGoTasks={() => setTab('tasks')} />
+              <TeamRoom
+                profile={profile}
+                retros={state.retros}
+                announcements={state.announcements}
+                sprints={state.sprints}
+                onCreateRetro={createRetro}
+                onToggleAction={toggleRetroAction}
+                onAnnounce={announce}
+              />
+            </div>
           )}
 
- {tab === 'sprints' && (
- <div className="sprints-view">
- <header className="page-head">
- <div>
- <span className="tiny gold">{titles.sprints.eyebrow}</span>
- <h1 className="serif">{titles.sprints.title}</h1>
- <p className="lede">{titles.sprints.sub}</p>
- </div>
- <span className="tiny muted">AI rubric · human publish</span>
- </header>
-            <HackathonHub
-              profile={profile}
-              members={members}
-              sprints={state.sprints}
-              onToggleRunMode={toggleSprintRun}
-              onSetSprintStatus={setSprintStatus}
-              onToggleChecklist={toggleChecklist}
-              onCreateSprint={createSprint}
-              onSubmit={submitSprint}
-              onPublishReview={publishReview}
-            />
- </div>
- )}
+          {tab === 'sprints' && (
+            <div className="sprints-view">
+              <header className="page-head">
+                <div>
+                  <span className="tiny gold">{t('eyebrowHackathons')}</span>
+                  <h1 className="serif">{t('titleHackathons')}</h1>
+                  <p className="lede">{t('subHackathons')}</p>
+                </div>
+                <span className="tiny muted">{t('rubricBadge')}</span>
+              </header>
+              <HackathonHub
+                profile={profile}
+                members={members}
+                sprints={state.sprints}
+                onToggleRunMode={toggleSprintRun}
+                onSetSprintStatus={setSprintStatus}
+                onToggleChecklist={toggleChecklist}
+                onCreateSprint={createSprint}
+                onSubmit={submitSprint}
+                onPublishReview={publishReview}
+              />
+            </div>
+          )}
 
- {tab === 'scoreboard' && (
- <div className="scoreboard-view">
- <header className="page-head">
- <div>
- <span className="tiny gold">{titles.scoreboard.eyebrow}</span>
- <h1 className="serif">{titles.scoreboard.title}</h1>
- <p className="lede">{titles.scoreboard.sub}</p>
- </div>
- </header>
-            <Scoreboard
-              profile={profile}
-              members={members}
-              tasks={state.tasks}
-              sprints={state.sprints}
-              audit={state.audit}
-              onOpenAppeal={() => setTab('profile')}
-            />
- </div>
- )}
+          {tab === 'scoreboard' && (
+            <div className="scoreboard-view">
+              <header className="page-head">
+                <div>
+                  <span className="tiny gold">{t('eyebrowLeaderboard')}</span>
+                  <h1 className="serif">{t('titleLeaderboard')}</h1>
+                  <p className="lede">{t('subLeaderboard')}</p>
+                </div>
+              </header>
+              <Scoreboard
+                profile={profile}
+                members={members}
+                tasks={state.tasks}
+                sprints={state.sprints}
+                audit={state.audit}
+                onOpenAppeal={() => setTab('profile')}
+              />
+            </div>
+          )}
 
- {tab === 'profile' && (
- <div className="profile-page">
-            <ProfileView
-              profile={profile}
-              tasks={state.tasks}
-              audit={state.audit}
-              supportCases={state.supportCases}
-              onSave={saveProfile}
-              onConnectGitHub={handleConnectGitHub}
-              onDisconnectGitHub={handleDisconnectGitHub}
-              onExportData={exportMyData}
-              onCreateSupportCase={createSupportCase}
-            />
- <div className="growth-grid">
- <RoadmapView roadmap={myRoadmap} skills={profile.skills ?? []} onCreate={createRoadmap} onToggle={toggleRoadmapStep} />
- <PortfolioView profile={profile} items={myPortfolio} tasks={state.tasks} sprints={state.sprints} onCreate={createPortfolioItem} />
- </div>
- {myMentorship.length > 0 && (
- <section className="panel mentorship-panel">
- <div className="row between">
- <div>
- <span className="tiny gold">MENTORSHIP</span>
- <h2 className="serif">A second perspective</h2>
- </div>
- <span className="pill">{myMentorship[0].status}</span>
- </div>
- {myMentorship.map((note) => {
- const other = members.find((member) => member.id === (note.mentorId === profile.id ? note.menteeId : note.mentorId));
- return (
- <div className="mentorship-note" key={note.id}>
- <span className="avatar">{initials(other?.fullName ?? "Mentor")}</span>
- <div>
- <strong>{note.mentorId === profile.id ? "Mentoring " : "Mentored by "}{other?.fullName ?? "a teammate"}</strong>
- <p className="small muted">{note.body}</p>
- </div>
- </div>
- );
- })}
- </section>
- )}
- </div>
+          {tab === 'profile' && (
+            <div className="profile-page">
+              <ProfileView
+                profile={profile}
+                tasks={state.tasks}
+                audit={state.audit}
+                supportCases={state.supportCases}
+                onSave={saveProfile}
+                onConnectGitHub={handleConnectGitHub}
+                onDisconnectGitHub={handleDisconnectGitHub}
+                onExportData={exportMyData}
+                onCreateSupportCase={createSupportCase}
+              />
+              <div className="growth-grid">
+                <RoadmapView roadmap={myRoadmap} skills={profile.skills ?? []} onCreate={createRoadmap} onToggle={toggleRoadmapStep} />
+                <PortfolioView profile={profile} items={myPortfolio} tasks={state.tasks} sprints={state.sprints} onCreate={createPortfolioItem} />
+              </div>
+              {myMentorship.length > 0 && (
+                <section className="panel mentorship-panel">
+                  <div className="row between">
+                    <div>
+                      <span className="tiny gold">MENTORSHIP</span>
+                      <h2 className="serif">A second perspective</h2>
+                    </div>
+                    <span className="pill">{myMentorship[0].status}</span>
+                  </div>
+                  {myMentorship.map((note) => {
+                    const other = members.find((member) => member.id === (note.mentorId === profile.id ? note.menteeId : note.mentorId));
+                    return (
+                      <div className="mentorship-note" key={note.id}>
+                        <span className="avatar">{initials(other?.fullName ?? 'Mentor')}</span>
+                        <div>
+                          <strong>{note.mentorId === profile.id ? 'Mentoring ' : 'Mentored by '}{other?.fullName ?? 'a teammate'}</strong>
+                          <p className="small muted">{note.body}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+            </div>
           )}
 
           {tab === 'notifications' && (
             <div className="notifications-view">
               <header className="page-head">
                 <div>
-                  <span className="tiny gold">Inbox</span>
-                  <h1 className="serif">Notifications</h1>
-                  <p className="lede">Reviews, score events, and support notes. Nothing here changes access on its own.</p>
+                  <span className="tiny gold">{t('eyebrowAlerts')}</span>
+                  <h1 className="serif">{t('titleAlerts')}</h1>
+                  <p className="lede">{t('subAlerts')}</p>
                 </div>
-                <button className="btn ghost" type="button" onClick={markNotifications} disabled={unread === 0}>Mark all read</button>
+                <button className="btn ghost" type="button" onClick={markNotifications} disabled={unread === 0}>{t('markAllRead')}</button>
               </header>
               <section className="panel">
                 {notifications.length === 0 ? (
-                  <div className="empty-state"><span className="empty-icon">◔</span><strong>No notifications yet</strong><p>Reviews, score changes, and check-ins will appear here.</p></div>
+                  <div className="empty-state"><span className="empty-icon">◔</span><strong>{t('noNotifications')}</strong><p>{t('noNotificationsSub')}</p></div>
                 ) : (
                   <div className="notification-list">
                     {notifications.map((item) => (
@@ -1109,6 +1167,16 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
           onComment={addComment}
         />
       )}
+
+      <GitHubAuthorizeModal
+        open={ghModalOpen}
+        mode={mode}
+        busy={ghBusy}
+        error={ghError}
+        initialHandle={profile.githubHandle ?? ''}
+        onClose={() => setGhModalOpen(false)}
+        onAuthorize={handleModalGitHubAuthorize}
+      />
     </div>
   );
 }
