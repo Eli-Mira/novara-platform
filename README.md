@@ -15,15 +15,9 @@ npm install
 npm run dev
 ```
 
-Visitors can browse the **public leaderboard, open campus projects, and local hackathons** without an account, or sign in via email or **Continue with GitHub**. In local demo mode, choose **Fill demo admin credentials** and **Sign in** (or enter any GitHub handle to join immediately).
+Novara starts as a **clean slate** with zero fake accounts so incoming students can sign up immediately with email or **Continue with your GitHub account**, join the starter Light Hack, and claim the #1 spot on the public leaderboard. For presentations or demos, click **Load presentation sample** on the sign-in screen (and **Reset to empty** anytime).
 
-| Account | Email | Role |
-| --- | --- | --- |
-| Mira Admin | admin@novara.local | Admin |
-| Lina Farouk | lina@novara.local | Lead |
-| Alex Hassan | alex@novara.local | Member |
-
-Demo data persists to `localStorage` under `novara_demo_v4`. Tasks read and write through `src/lib/taskRepository.ts`: the Supabase adapter when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured, otherwise the local demo adapter.
+Data persists locally under `novara_live_v1` in standalone mode, or via Supabase Postgres + RLS when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured (`supabase/migrations/0001_init.sql` + `0002_unified_network.sql`).
 
 ## Scripts
 

@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { loadDemo } from '../lib/demoStore';
+import { loadDemo, loadSampleDemo, resetDemo } from '../lib/demoStore';
 import { standingsFor } from '../lib/score';
 import { initials } from '../lib/ui';
 import { validGitHubHandle } from '../lib/validation';
@@ -18,7 +18,10 @@ function Onboarding() {
   const [team, setTeam] = useState(profile?.team ?? 'Orbit Studio');
   const [major, setMajor] = useState(profile?.major ?? 'Computer Science');
   const [githubHandle, setGithubHandle] = useState(profile?.githubHandle ?? '');
-  const [role, setRole] = useState<Role>(profile?.role === 'lead' ? 'lead' : 'member');
+  const isFirstAccount = loadDemo().users.length <= 1;
+  const [role, setRole] = useState<Role>(
+    profile?.role === 'admin' ? 'admin' : profile?.role === 'lead' ? 'lead' : isFirstAccount ? 'admin' : 'member',
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -149,6 +152,16 @@ function Onboarding() {
                 <strong>Lead</strong>
                 <span>Run local hackathons, verify evidence, and review builds.</span>
               </button>
+              {isFirstAccount && (
+                <button
+                  type="button"
+                  className={'choice' + (role === 'admin' ? ' selected' : '')}
+                  onClick={() => setRole('admin')}
+                >
+                  <strong>Admin (Founder)</strong>
+                  <span>Manage reviews, score appeals, audit ledger, and CSV exports.</span>
+                </button>
+              )}
             </div>
             <div className="onboard-actions">
               <button className="btn ghost" type="button" onClick={() => setStep(2)}>Back</button>
@@ -166,7 +179,8 @@ function Onboarding() {
 export default function Auth() {
   const { profile, signIn, signUp, signInWithGitHub, mode } = useAuth();
   const [surface, setSurface] = useState<'auth' | 'public'>('auth');
-  const [view, setView] = useState<'signin' | 'signup' | 'github'>('signin');
+  const [view, setView] = useState<'signin' | 'signup' | 'github'>('signup');
+  const [snapshotVersion, setSnapshotVersion] = useState(0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -175,7 +189,7 @@ export default function Auth() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const demoSnapshot = useMemo(() => loadDemo(), []);
+  const demoSnapshot = useMemo(() => loadDemo(), [snapshotVersion]);
   const topThree = useMemo(
     () => standingsFor(demoSnapshot.users, demoSnapshot.tasks, demoSnapshot.sprints, demoSnapshot.audit).slice(0, 3),
     [demoSnapshot],
@@ -258,12 +272,24 @@ export default function Auth() {
     setView('github');
   }
 
-  function useDemo() {
+  function loadShowcasePreview() {
+    loadSampleDemo();
+    setSnapshotVersion((v) => v + 1);
     setView('signin');
     setEmail('admin@novara.local');
     setPassword('novara-demo');
     setError(null);
-    setNotice('Demo credentials filled. Choose Sign in to open the seeded admin board.');
+    setNotice('Sample presentation data loaded. Click Sign in or open the public leaderboard to preview.');
+  }
+
+  function clearShowcasePreview() {
+    resetDemo();
+    setSnapshotVersion((v) => v + 1);
+    setView('signup');
+    setEmail('');
+    setPassword('');
+    setError(null);
+    setNotice('Workspace reset to a clean slate for new students.');
   }
 
   return (
@@ -295,17 +321,23 @@ export default function Auth() {
               </button>
             </div>
             <div className="auth-podium-list">
-              {topThree.map((row, index) => (
-                <div className="auth-podium-row" key={row.member.id}>
-                  <span className="podium-num">0{index + 1}</span>
-                  <span className="avatar xs">{initials(row.member.fullName)}</span>
-                  <span className="auth-podium-name">
-                    <strong>{row.member.fullName}</strong>
-                    <small>{row.member.major} · {row.member.team}</small>
-                  </span>
-                  <strong className="auth-podium-pts">{row.points} pts</strong>
-                </div>
-              ))}
+              {topThree.length === 0 ? (
+                <p className="small" style={{ color: 'rgba(253, 255, 255, 0.72)' }}>
+                  Fresh network — zero fake accounts. Join first to claim the #1 spot on the public board.
+                </p>
+              ) : (
+                topThree.map((row, index) => (
+                  <div className="auth-podium-row" key={row.member.id}>
+                    <span className="podium-num">0{index + 1}</span>
+                    <span className="avatar xs">{initials(row.member.fullName)}</span>
+                    <span className="auth-podium-name">
+                      <strong>{row.member.fullName}</strong>
+                      <small>{row.member.major} · {row.member.team}</small>
+                    </span>
+                    <strong className="auth-podium-pts">{row.points} pts</strong>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -371,7 +403,7 @@ export default function Auth() {
                     placeholder="your-github-handle"
                     autoFocus
                   />
-                  <span className="hint">Try an existing handle like <code>omarnabil-ml</code> or enter your own to create a student account.</span>
+                  <span className="hint">Enter your real GitHub username to create your student profile and link repo proof.</span>
                 </div>
                 <div className="field">
                   <label htmlFor="gh-name">Display name (for new accounts)</label>
@@ -457,9 +489,16 @@ export default function Auth() {
           )}
 
           {mode === 'demo' && view !== 'github' && (
-            <button className="btn ghost block" type="button" onClick={useDemo} style={{ marginTop: 14 }}>
-              Fill demo admin credentials
-            </button>
+            <div className="row" style={{ marginTop: 14, justifyContent: 'center' }}>
+              <button className="btn ghost small" type="button" onClick={loadShowcasePreview}>
+                Load presentation sample
+              </button>
+              {demoSnapshot.users.length > 0 && (
+                <button className="btn ghost small" type="button" onClick={clearShowcasePreview}>
+                  Reset to empty
+                </button>
+              )}
+            </div>
           )}
 
           <div className="auth-meta">

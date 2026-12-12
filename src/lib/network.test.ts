@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { emptyWorkspace, sampleShowcase } from './demoStore';
 import {
   validateIdeaApplication,
   validateSupportCase,
@@ -27,5 +28,17 @@ describe('network & GitHub validation', () => {
     expect(() => validateIdeaApplication({ role: '', note: 'short' })).toThrow();
     expect(() => validateSupportCase({ subject: 'Score appeal', details: 'Linked PR #18 after submission and requesting verification.' })).not.toThrow();
     expect(() => validateSupportCase({ subject: 'Hi', details: 'short' })).toThrow();
+  });
+
+  it('starts live workspaces with zero fake users and one live starter hackathon', () => {
+    const fresh = emptyWorkspace();
+    expect(fresh.users).toHaveLength(0);
+    expect(fresh.tasks).toHaveLength(0);
+    expect(fresh.audit).toHaveLength(0);
+    expect(fresh.sprints).toHaveLength(1);
+    expect(fresh.sprints[0].status).toBe('live');
+
+    const sample = sampleShowcase();
+    expect(sample.users.length).toBeGreaterThanOrEqual(3);
   });
 });

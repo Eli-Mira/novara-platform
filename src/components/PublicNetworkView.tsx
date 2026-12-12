@@ -144,85 +144,100 @@ export default function PublicNetworkView({
           </div>
           <div className="hairline-reveal" data-reveal />
 
-          <div className="podium-grid">
-            {podium.map((row, index) => {
-              const level = levelFor(row.points);
-              return (
-                <article className={'podium-card rank-' + (index + 1)} key={row.member.id} data-reveal style={{ transitionDelay: index * 80 + 'ms' }}>
-                  <div className="row between">
-                    <span className="podium-rank">#{index + 1}</span>
-                    <span className="pill gold-pill">{level.name}</span>
-                  </div>
-                  <div className="podium-id">
-                    <span className="avatar">{initials(row.member.fullName)}</span>
-                    <div>
-                      <h3 className="serif">{row.member.fullName}</h3>
-                      <span className="tiny muted">{row.member.major ?? 'Student'} · {row.member.team ?? 'Independent'}</span>
-                    </div>
-                  </div>
-                  <div className="podium-score">
-                    <strong>{row.points}</strong>
-                    <span className="tiny muted">verified pts</span>
-                  </div>
-                  <div className="dim-pills">
-                    <span>Diff {row.avgDifficulty || '—'}/5</span>
-                    <span>Effort {row.avgEffort || '—'}/5</span>
-                    <span>Unique {row.avgUniqueness || '—'}/5</span>
-                  </div>
-                  {row.member.githubHandle && (
-                    <a
-                      className="tiny gh-handle-link"
-                      href={'https://github.com/' + row.member.githubHandle}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                    >
-                      github.com/{row.member.githubHandle} ↗
-                    </a>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-
-          <section className="panel" data-reveal>
-            <div className="score-list">
-              {filtered.map((row, index) => {
-                const level = levelFor(row.points);
-                return (
-                  <div className="score-row" key={row.member.id}>
-                    <span className="rank">{String(index + 1).padStart(2, '0')}</span>
-                    <span className="avatar">{initials(row.member.fullName)}</span>
-                    <div className="score-info">
-                      <div className="score-name">
-                        <strong>{row.member.fullName}</strong>
+          {podium.length === 0 ? (
+            <section className="panel empty-state" data-reveal>
+              <h3 className="serif">The #1 spot is open</h3>
+              <p className="small muted">
+                No fake accounts here. Join with your GitHub or email, ship your first verified build or Light Hack, and open the leaderboard.
+              </p>
+              <div className="row" style={{ marginTop: 14, justifyContent: 'center' }}>
+                <button className="btn gold small" type="button" onClick={onGitHubAuth}>Join with GitHub</button>
+                <button className="btn ghost small" type="button" onClick={onSignIn}>Create account</button>
+              </div>
+            </section>
+          ) : (
+            <>
+              <div className="podium-grid">
+                {podium.map((row, index) => {
+                  const level = levelFor(row.points);
+                  return (
+                    <article className={'podium-card rank-' + (index + 1)} key={row.member.id} data-reveal style={{ transitionDelay: index * 80 + 'ms' }}>
+                      <div className="row between">
+                        <span className="podium-rank">#{index + 1}</span>
                         <span className="pill gold-pill">{level.name}</span>
-                        {row.member.githubHandle && (
-                          <a
-                            className="tiny gh-handle-link"
-                            href={'https://github.com/' + row.member.githubHandle}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                          >
-                            @{row.member.githubHandle}
-                          </a>
-                        )}
                       </div>
-                      <span className="tiny muted">
-                        {row.member.major ?? 'Undeclared'} · {row.member.team ?? 'Independent'} · {row.shipped} shipped · {row.hackathons} hackathons · Diff {row.avgDifficulty || '—'} · Effort {row.avgEffort || '—'} · Unique {row.avgUniqueness || '—'}
-                      </span>
-                      <div className="score-bar">
-                        <span style={{ width: Math.max(4, (row.points / maxPoints) * 100) + '%' }} />
+                      <div className="podium-id">
+                        <span className="avatar">{initials(row.member.fullName)}</span>
+                        <div>
+                          <h3 className="serif">{row.member.fullName}</h3>
+                          <span className="tiny muted">{row.member.major ?? 'Student'} · {row.member.team ?? 'Independent'}</span>
+                        </div>
                       </div>
-                    </div>
-                    <div className="score-points">
-                      <strong>{row.points}</strong>
-                      <span>{row.githubProofCount} GH proof</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+                      <div className="podium-score">
+                        <strong>{row.points}</strong>
+                        <span className="tiny muted">verified pts</span>
+                      </div>
+                      <div className="dim-pills">
+                        <span>Diff {row.avgDifficulty || '—'}/5</span>
+                        <span>Effort {row.avgEffort || '—'}/5</span>
+                        <span>Unique {row.avgUniqueness || '—'}/5</span>
+                      </div>
+                      {row.member.githubHandle && (
+                        <a
+                          className="tiny gh-handle-link"
+                          href={'https://github.com/' + row.member.githubHandle}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                        >
+                          github.com/{row.member.githubHandle} ↗
+                        </a>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+
+              <section className="panel" data-reveal>
+                <div className="score-list">
+                  {filtered.map((row, index) => {
+                    const level = levelFor(row.points);
+                    return (
+                      <div className="score-row" key={row.member.id}>
+                        <span className="rank">{String(index + 1).padStart(2, '0')}</span>
+                        <span className="avatar">{initials(row.member.fullName)}</span>
+                        <div className="score-info">
+                          <div className="score-name">
+                            <strong>{row.member.fullName}</strong>
+                            <span className="pill gold-pill">{level.name}</span>
+                            {row.member.githubHandle && (
+                              <a
+                                className="tiny gh-handle-link"
+                                href={'https://github.com/' + row.member.githubHandle}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                              >
+                                @{row.member.githubHandle}
+                              </a>
+                            )}
+                          </div>
+                          <span className="tiny muted">
+                            {row.member.major ?? 'Undeclared'} · {row.member.team ?? 'Independent'} · {row.shipped} shipped · {row.hackathons} hackathons · Diff {row.avgDifficulty || '—'} · Effort {row.avgEffort || '—'} · Unique {row.avgUniqueness || '—'}
+                          </span>
+                          <div className="score-bar">
+                            <span style={{ width: Math.max(4, (row.points / maxPoints) * 100) + '%' }} />
+                          </div>
+                        </div>
+                        <div className="score-points">
+                          <strong>{row.points}</strong>
+                          <span>{row.githubProofCount} GH proof</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
         </section>
 
         <section id="public-hackathons" className="public-section" data-reveal>
@@ -267,24 +282,31 @@ export default function PublicNetworkView({
             <button className="btn gold small" type="button" onClick={onSignIn}>Sign in to apply or pitch</button>
           </div>
           <div className="hairline-reveal" data-reveal />
-          <div className="public-card-grid">
-            {state.ideas.slice(0, 6).map((idea, index) => (
-              <article className="panel" key={idea.id} data-reveal style={{ transitionDelay: index * 60 + 'ms' }}>
-                <div className="row between">
-                  <span className="pill">{idea.category}</span>
-                  <span className="tiny gold">↑ {idea.votes} votes</span>
-                </div>
-                <h3 className="serif" style={{ marginTop: 12, fontSize: '1.45rem' }}>{idea.title}</h3>
-                <p className="small muted" style={{ marginTop: 6 }}>{idea.body}</p>
-                <div className="tag-row" style={{ marginTop: 12 }}>
-                  <span className="tag">{idea.major}</span>
-                  {idea.skills.slice(0, 3).map((skill) => (
-                    <span className="tag" key={skill}>{skill}</span>
-                  ))}
-                </div>
-              </article>
-            ))}
-          </div>
+          {state.ideas.length === 0 ? (
+            <section className="panel empty-state" data-reveal>
+              <h3 className="serif">No projects pitched yet</h3>
+              <p className="small muted">Sign in to post the first real campus project and recruit teammates from any major.</p>
+            </section>
+          ) : (
+            <div className="public-card-grid">
+              {state.ideas.slice(0, 6).map((idea, index) => (
+                <article className="panel" key={idea.id} data-reveal style={{ transitionDelay: index * 60 + 'ms' }}>
+                  <div className="row between">
+                    <span className="pill">{idea.category}</span>
+                    <span className="tiny gold">↑ {idea.votes} votes</span>
+                  </div>
+                  <h3 className="serif" style={{ marginTop: 12, fontSize: '1.45rem' }}>{idea.title}</h3>
+                  <p className="small muted" style={{ marginTop: 6 }}>{idea.body}</p>
+                  <div className="tag-row" style={{ marginTop: 12 }}>
+                    <span className="tag">{idea.major}</span>
+                    {idea.skills.slice(0, 3).map((skill) => (
+                      <span className="tag" key={skill}>{skill}</span>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       </main>
     </div>

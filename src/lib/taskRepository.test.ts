@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadDemo, saveDemo } from './demoStore';
+import { loadDemo, loadSampleDemo } from './demoStore';
 import type { DemoState } from './demoStore';
 import {
   commentFromRow,
@@ -125,7 +125,10 @@ describe('task row mapping', () => {
 });
 
 describe('local task repository', () => {
-  beforeEach(() => storage.clear());
+  beforeEach(() => {
+    storage.clear();
+    loadSampleDemo();
+  });
 
   it('round-trips task mutations through the demo blob without touching audit or notifications', async () => {
     const before = loadDemo();
