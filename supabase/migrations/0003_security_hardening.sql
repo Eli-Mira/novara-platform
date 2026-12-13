@@ -1,9 +1,8 @@
--- Novara Security Hardening & Anti-Tampering Migration (0003)
--- Enforces:
--- 1. IDOR / BOLA protection (RLS on idea_applications and support_cases, scoped by auth.uid())
--- 2. Mass Assignment defense (column grants + trigger blocking non-admin role/team changes)
--- 3. TOCTOU / Race Condition defense (atomic FOR UPDATE RPCs for votes, kudos, and sprint reviews)
--- 4. Self-review & replay prevention on sprint_reviews and score_events
+-- Migration 0003: RLS policies, profile privilege guards, and row-locked RPCs
+-- 1. Scope idea_applications and support_cases by auth.uid()
+-- 2. Restrict profile updates to safe columns and block non-admin role/team changes
+-- 3. Use FOR UPDATE RPCs for votes, kudos, and sprint reviews to prevent double writes
+-- 4. Block self-review on sprint_reviews and direct writes to score_events
 
 -- 1. Column-level update whitelist on profiles (adds safe GitHub columns, keeps role/team_id locked)
 revoke update on public.profiles from authenticated;
@@ -20,7 +19,7 @@ grant update (
   github_repos
 ) on public.profiles to authenticated;
 
--- Defense-in-depth trigger preventing non-admin role escalation even if privileges change
+-- Trigger backup to block non-admin role or team changes even if grants change
 create or replace function public.protect_profile_privileges()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin

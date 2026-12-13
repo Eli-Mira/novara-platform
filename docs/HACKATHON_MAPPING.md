@@ -1,8 +1,8 @@
-# Novara vs. the Sprints hub — mapping and gaps
+# Novara Hackathon Hub: mapping and gaps
 
-Scope: compare the static Novara product hub and playbook (`D:\Projects\Novara`) with the working micro-hackathon UI in `student-productivity/src/components/HackathonHub.tsx`.
+Scope: compare the original static hackathon playbook with the working hackathon UI in `src/components/HackathonHub.tsx`.
 
-Baseline: `student-productivity` at commit `6d0c785` ("Add agent handoff"). The Sprints tab is a client-side demo backed by `src/lib/demoStore.ts` and `localStorage`; it is not yet wired to Supabase.
+Baseline: the hackathon tab runs in client demo mode via `src/lib/demoStore.ts` and `localStorage`, backed by the Postgres schema in `supabase/migrations/`.
 
 ## What each side actually is
 

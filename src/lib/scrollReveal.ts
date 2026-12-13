@@ -2,10 +2,8 @@ import { useEffect, type RefObject } from 'react';
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-/**
- * Progressive scroll-reveal observer for editorial panels, podium rows, and sprint cards.
- * Honors prefers-reduced-motion by showing every element immediately with zero transition.
- */
+// Reveals [data-reveal] elements as they enter the viewport.
+// Shows everything immediately when prefers-reduced-motion is enabled.
 export function useScrollReveal(containerRef: RefObject<HTMLElement | null>, depsKey: string) {
   useEffect(() => {
     const root = containerRef.current;

@@ -1,4 +1,4 @@
-# Novara — Architecture
+# Novara Architecture
 
 ## 1. Shape of the system
 
@@ -28,18 +28,20 @@ AuthContext + demoStore            data access
 - src/index.css holds the design tokens and component styling. No CSS framework runtime.
 
 ### Business rules
-- src/lib/score.ts — points, levels, streaks, activity, badges, rewards.
-- src/lib/plan.ts — deadline risk, workload, recurrence.
-- src/lib/permissions.ts — the role/capability matrix.
-- src/lib/validation.ts — field validation and text sanitization.
-- src/lib/rateLimit.ts — sliding-window limiter for public writes.
-- src/lib/ui.ts — small formatting helpers only.
+- `src/lib/workspaceActions.ts` - pure workspace state transitions (tasks, ideas, kudos, hackathons, roadmaps, repo sync).
+- `src/lib/score.ts` - points, levels, streaks, activity, badges, and task/hackathon rewards.
+- `src/lib/plan.ts` - deadline risk, workload, recurrence.
+- `src/lib/permissions.ts` - role and capability checks.
+- `src/lib/validation.ts` - field validation and text sanitization.
+- `src/lib/githubApi.ts` & `src/lib/repoJudge.ts` - public GitHub repo sync and automated repo rubric scoring.
+- `src/lib/rateLimit.ts` - sliding-window limiter for public writes.
+- `src/lib/ui.ts` - small formatting helpers.
 
 ### Data
-- src/context/AuthContext.tsx — demo or Supabase auth, profile persistence.
-- src/lib/demoStore.ts — seeded local state and normalization.
-- src/lib/taskRepository.ts — the single task data path. `TaskRepository` abstracts list/save/delete; `SupabaseTaskRepository` maps rows, upserts changed tasks, and syncs added/removed comments. In Supabase mode only task and comment rows persist; audit and notifications stay in the demo blob until their slices move.
-- supabase/migrations/0001_init.sql — production schema, policies, functions, triggers.
+- `src/context/AuthContext.tsx` - demo or Supabase auth, profile persistence.
+- `src/lib/demoStore.ts` - local state and normalization.
+- `src/lib/taskRepository.ts` - single task data path (`LocalTaskRepository` and `SupabaseTaskRepository`).
+- `supabase/migrations/0001_init.sql` through `0005_review_loop_fixes.sql` - schema, RLS policies, functions, triggers, and rate limiting.
 
 ## 2. Why scores are computed from a ledger
 
@@ -193,12 +195,12 @@ npm run build
 
 ## 10. Free deployment
 
-1. Create a Supabase project (free).
-2. Run supabase/migrations/0001_init.sql in the SQL editor or with supabase db push.
-3. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Vercel.
-4. Deploy the Vite app to Vercel Hobby.
-5. Add the Vercel domain to Supabase Auth redirect URLs.
-6. Keep the service role key out of the browser; only the anon key is public.
+1. Create a free Supabase project.
+2. Apply `supabase/migrations/0001_init.sql` through `0005_review_loop_fixes.sql` in the SQL editor or via `supabase db push`.
+3. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as GitHub Actions repository variables or in `.env.local`.
+4. Deploy the Vite build to GitHub Pages via `.github/workflows/deploy.yml`.
+5. Add your GitHub Pages URL to Supabase Auth redirect URLs.
+6. Keep the `service_role` key out of the browser; only the anon key is public.
 
 Free-tier guardrails: row limits on reports, pagination for the ledger, 5 MB evidence cap, realtime scoped by team, and periodic export of closed sprint data.
 

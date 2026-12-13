@@ -1,7 +1,4 @@
-/**
- * Bespoke Novara monogram: geometric "N" paired with a golden Nova star
- * and orbital arc in the Table Tales editorial palette (#08335d, #f7b538, #145a86, #fdffff).
- */
+// Novara "N" emblem with star and orbital arc
 export default function NovaraMark({
   size = 34,
   variant = 'dark',

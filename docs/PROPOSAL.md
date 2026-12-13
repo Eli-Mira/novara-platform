@@ -137,18 +137,18 @@ The full page-by-page tree is in docs/PRD.md. The shell is deliberately small:
 Mobile: same destinations in a nine-item bottom dock with short labels.
 ~~~
 
-Design language: paper base, navy ink, golden accent, editorial serif headings, restrained motion. Midnight theme available. Every state has a real empty, loading, or error treatment.
+Design language: paper base, navy ink, golden accent, serif headings, restrained motion. Midnight theme available. Every state has a real empty, loading, or error treatment.
 
 ## 8. Free hosting
 
 | Layer | Choice | Free-tier fit |
 |---|---|---|
-| Frontend | Vercel Hobby | Static Vite build, global CDN |
+| Frontend | GitHub Pages | Static Vite build via GitHub Actions |
 | Database | Supabase Free | Postgres + RLS + 500 MB |
-| Auth | Supabase Auth | Email/password, 50k MAU |
+| Auth | Supabase Auth | Email/password + GitHub OAuth |
 | Realtime | Supabase Realtime | Team-scoped channels |
 | Files | Supabase Storage | Private evidence bucket |
-| Monitoring | Vercel + Supabase logs | Enough for an MVP |
+| Monitoring | GitHub Actions + Supabase logs | Enough for an MVP |
 | Email | Supabase built-in / Resend free | Auth and limited digests |
 
 No paid infrastructure is required for a pilot of a few dozen teams.

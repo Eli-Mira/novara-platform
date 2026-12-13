@@ -1,9 +1,8 @@
--- Novara Migration 0004: Live GitHub Repo Submissions, Auto-Sync, & Fair 3-Tier Rate Limiting
--- Security invariants:
--- 1. rate_limit_buckets has RLS enabled with ZERO client policies (service-role / RPC only).
--- 2. consume_rate_limit uses row-level locking (FOR UPDATE) to prevent TOCTOU burst bypass.
--- 3. Fair shared-WiFi model: strict per-user bucket + generous salted-IP-hash burst cushion + signed device cookie bucket.
--- 4. Anti-farming idempotency: re-judging the same commit SHA never awards duplicate leaderboard points.
+-- Migration 0004: GitHub repository submissions, webhook sync, and 3-tier rate limiting
+-- 1. rate_limit_buckets has RLS enabled with no client policies (service-role / RPC only).
+-- 2. consume_rate_limit locks rows with FOR UPDATE so concurrent requests cannot bypass limits.
+-- 3. Limits combine a per-user bucket, a salted IP-hash bucket, and a signed device cookie bucket.
+-- 4. Re-judging the same commit SHA never awards extra leaderboard points.
 
 alter type public.score_action add value if not exists 'repo_judged';
 
@@ -57,7 +56,7 @@ create table if not exists public.github_webhook_secrets (
 alter table public.github_webhook_secrets enable row level security;
 revoke all on public.github_webhook_secrets from anon, authenticated;
 
--- Atomic rate-limit bucket table (salted hashes only — never stores raw IP addresses or MAC addresses)
+-- Rate-limit buckets (stores salted hashes only, never raw IPs)
 create table if not exists public.rate_limit_buckets (
   bucket_key text primary key,
   window_start timestamptz not null default now(),

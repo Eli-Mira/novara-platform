@@ -1,4 +1,4 @@
-# Novara — Supabase and Vercel Setup
+# Novara - Supabase and GitHub Pages Setup
 
 This is the shortest safe path from the demo to a free hosted workspace.
 
@@ -16,7 +16,7 @@ Never put the service_role key in a Vite variable. Anything prefixed VITE_ is sh
 
 ## 2. Apply the schema
 
-Open the SQL editor and run supabase/migrations/0001_init.sql in one pass. It creates:
+Open the SQL editor and run `supabase/migrations/0001_init.sql` through `0005_review_loop_fixes.sql` in order. They create:
 
 - enums, teams, profiles, projects, tasks, comments;
 - ideas and one-vote-per-user ballots;
@@ -38,8 +38,8 @@ If your project already has a storage bucket named evidence, remove the insert a
 1. Authentication → Providers → Email: enable.
 2. For a fast pilot, turn off "Confirm email" so students can enter immediately. Turn it back on before public launch.
 3. Authentication → URL Configuration:
-   - Site URL: your Vercel production URL.
-   - Redirect URLs: http://localhost:5173/** and https://YOUR-APP.vercel.app/**.
+   - Site URL: your GitHub Pages URL (e.g. `https://eli-mira.github.io/novara-platform/`).
+   - Redirect URLs: `http://localhost:5173/**` and `https://eli-mira.github.io/novara-platform/**`.
 4. Set a minimum password length of 8 in Auth settings. The UI accepts 6+ for the local demo only.
 
 The first user does not become an admin automatically. Promote a pilot admin deliberately:
@@ -121,18 +121,15 @@ TEAM_UUID/task-id/screenshot.png
 
 The storage policy checks that first path segment against the caller's team. Keep the bucket private. If a public portfolio needs an image, add a deliberate public bucket later; do not make evidence public.
 
-## 7. Deploy to Vercel
+## 7. Deploy to GitHub Pages
 
 1. Push the repository to GitHub.
-2. Import it in Vercel.
-3. Framework preset: Vite.
-4. Build command: npm run build.
-5. Output directory: dist.
-6. Add the two VITE_ variables for Production and Preview.
-7. Deploy.
-8. Add the resulting URL to Supabase Auth redirect URLs.
+2. Enable GitHub Pages with source set to **GitHub Actions** in repository Settings -> Pages.
+3. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Settings -> Secrets and variables -> Actions (variables).
+4. `.github/workflows/deploy.yml` runs `npm run build` and deploys `dist/` automatically.
+5. Add the published GitHub Pages URL to Supabase Auth redirect URLs.
 
-The free plan is sufficient for a pilot. Keep functions and image optimization off unless a feature needs them.
+The free tier is enough for a student pilot.
 
 ## 8. Rate limiting in production
 
@@ -166,7 +163,7 @@ Do not remove the demo adapter. It is the evaluation path for reviewers without 
 - [ ] Team, project, and invite code created.
 - [ ] Evidence bucket private.
 - [ ] Auth redirect URLs include localhost and production.
-- [ ] VITE_ keys present in Vercel, service role key absent.
+- [ ] `VITE_` keys set in GitHub Actions variables; `service_role` key kept server-side only.
 - [ ] RLS smoke tests pass for member and lead.
 - [ ] A member cannot insert score_events.
 - [ ] A lead cannot approve their own task.

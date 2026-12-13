@@ -1,16 +1,13 @@
 /**
- * Novara Automated Repository Judge (Supabase Edge Function -> FreeLLMAPI)
+ * Automated repository judge (Supabase Edge Function -> FreeLLMAPI).
  *
- * Security & Anti-Tampering Architecture:
- * 1. Derives userId strictly from verified Supabase JWT (never trusts request body userId).
- * 2. Shared-WiFi-Safe 3-Tier Rate Limiting (atomic Postgres FOR UPDATE):
- *    - Tier 1: Per-account (5/hr, 12/day) — isolates classmates on the same dorm/campus Wi-Fi.
- *    - Tier 2: Per salted IP hash (30/hr) — stops multi-account bot farms without blocking shared Wi-Fi.
- *    - Tier 3: Per HttpOnly HMAC-signed device cookie (8/hr) — stops sessionless replay loops.
- *    (Note: Browsers cannot expose hardware MAC addresses on L3 HTTP; salted IP + JWT + signed device cookie is the standard fair defense.)
- * 3. Fetches live repository data & README directly from api.github.com server-side.
- * 4. Fences untrusted README/description text inside <UNTRUSTED_REPO_DATA> XML tags to defeat prompt injection.
- * 5. Clamps all LLM scores server-side and commits via record_judged_repo (no duplicate points on same commit SHA).
+ * - Derives the caller from the verified Supabase JWT instead of request body fields.
+ * - Applies 3-tier Postgres rate limiting (per-account, per salted IP hash, and per signed device cookie)
+ *   so students sharing campus Wi-Fi do not block each other.
+ * - Fetches repo metadata and README server-side from api.github.com.
+ * - Wraps untrusted README/description text inside <UNTRUSTED_REPO_DATA> tags before judging.
+ * - Clamps scores server-side and writes through record_judged_repo so re-judging the same commit SHA
+ *   never awards duplicate points.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -19,7 +16,7 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const FREELMAPI_URL = Deno.env.get('FREELMAPI_URL') ?? 'http://127.0.0.1:31415/v1/chat/completions';
 const FREELMAPI_API_KEY = Deno.env.get('FREELMAPI_API_KEY') ?? '';
-const FREELMAPI_MODEL = Deno.env.get('FREELMAPI_MODEL') ?? 'auto:vex-code-elite';
+const FREELMAPI_MODEL = Deno.env.get('FREELMAPI_MODEL') ?? 'auto';
 const RATE_LIMIT_SALT = Deno.env.get('RATE_LIMIT_SALT') ?? '';
 const GITHUB_TOKEN = Deno.env.get('GITHUB_READ_TOKEN') ?? '';
 

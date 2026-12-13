@@ -377,7 +377,7 @@ p { margin: 0; }
 }
 
 
-/* ---------- Novara v2: editorial workspace ---------- */
+/* Workspace layout */
 :root {
   --radius: 16px;
   --shadow: 0 18px 46px rgba(8, 51, 93, 0.07);
@@ -1628,7 +1628,7 @@ body { background-image: radial-gradient(900px 500px at 100% -10%, rgba(247, 181
   .auth-top-controls { top: 14px; inset-inline-end: 16px; }
 }
 
-/* ---------- Novara emblem & Table Tales GitHub Projects showcase ---------- */
+/* Brand mark and GitHub projects */
 .novara-mark {
   display: block;
   flex: none;
@@ -1669,7 +1669,7 @@ body { background-image: radial-gradient(900px 500px at 100% -10%, rgba(247, 181
 .repo-showcase-card.verified {
   border-color: rgba(201, 143, 46, 0.45);
 }
-/* Table Tales signature 4-band accent sweep along top hairline */
+/* Top four-color accent bar */
 .repo-bands {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

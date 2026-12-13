@@ -1,15 +1,11 @@
--- ============================================================================
--- Novara — College Database Showcase (DDL + DML Queries)
--- Covers: Strong/Weak Entities, PK/FK, CHECK/UNIQUE Constraints,
---         INSERT, UPDATE, DELETE, SELECT, JOIN, GROUP BY, HAVING, ORDER BY
--- ============================================================================
+-- Novara SQL Showcase (DDL + DML Queries)
+-- Covers entities, PK/FK, CHECK/UNIQUE constraints, INSERT, UPDATE, DELETE,
+-- SELECT, JOIN, GROUP BY, HAVING, and ORDER BY.
 
--- 1. DDL Example (Lecture 5): Entity with PK, FK, CHECK, UNIQUE, DEFAULT
--- Full production schema lives in:
---   supabase/migrations/0001_init.sql
---   supabase/migrations/0002_unified_network.sql
+-- 1. DDL reference
+-- Full schema migrations live in supabase/migrations/0001_init.sql through 0005_review_loop_fixes.sql.
 
--- 2. DML: INSERT (Lecture 7) — Add a new team and pitch an idea
+-- 2. DML: INSERT - add a team and pitch a project idea
 INSERT INTO public.teams (name)
 VALUES ('Orbit Studio')
 RETURNING id, name, invite_code;
@@ -24,7 +20,7 @@ VALUES (
   ARRAY['TypeScript', 'SQL', 'React']
 );
 
--- 3. DML: SELECT + INNER JOIN + WHERE + ORDER BY — Open high-difficulty tasks
+-- 3. DML: SELECT + INNER JOIN + WHERE + ORDER BY - open high-difficulty tasks
 SELECT
   tk.title,
   p.full_name AS student_name,
@@ -56,7 +52,7 @@ GROUP BY p.id, p.full_name, p.major, p.github_handle
 HAVING COALESCE(SUM(se.delta), 0) >= 0
 ORDER BY total_points DESC, avg_uniqueness DESC NULLS LAST;
 
--- 5. DML: M:N Junction Query — Ideas with applicant counts
+-- 5. DML: M:N junction query - ideas with applicant counts
 SELECT
   i.title,
   i.major,
@@ -67,13 +63,13 @@ LEFT JOIN public.idea_applications ia ON ia.idea_id = i.id
 GROUP BY i.id, i.title, i.major, i.vote_count
 ORDER BY i.vote_count DESC, total_applicants DESC;
 
--- 6. DML: UPDATE — Accept a student's project application
+-- 6. DML: UPDATE - accept a student's project application
 UPDATE public.idea_applications
 SET status = 'accepted'
 WHERE id = '00000000-0000-0000-0000-000000000002'
   AND status = 'pending';
 
--- 7. DML: DELETE — Remove an obsolete draft task (never deletes audit history)
+-- 7. DML: DELETE - remove an unfinished draft task (audit ledger stays intact)
 DELETE FROM public.tasks
 WHERE status = 'todo'
   AND completed_at IS NULL

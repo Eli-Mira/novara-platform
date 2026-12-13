@@ -1,8 +1,7 @@
--- Novara Migration 0005: Unbiased Multi-Model Review Loop Security & Integrity Fixes
--- Addresses verified Round 1 audit findings:
--- 1. Unifies PostgreSQL task_points() with the exact client multi-factor formula (cap 65, difficulty/effort/uniqueness/GitHub proof)
--- 2. Enforces one hackathon submission per student per sprint (UNIQUE sprint_id, author_id)
--- 3. Prevents infinite roadmap point farming via step-level `awarded` flag + atomic FOR UPDATE RPC
+-- Migration 0005: SQL/client scoring parity, unique sprint submissions, and roadmap idempotency
+-- 1. Match Postgres task_points_v2() with the client formula (cap 65, difficulty/effort/uniqueness/GitHub proof)
+-- 2. Allow at most one hackathon submission per student per sprint (UNIQUE sprint_id, author_id)
+-- 3. Award each roadmap milestone (+5) once via a step-level awarded flag and FOR UPDATE RPC
 
 -- 1. Unify multi-factor task scoring formula between PostgreSQL and TypeScript (cap 65)
 create or replace function public.task_points_v2(

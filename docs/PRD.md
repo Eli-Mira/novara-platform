@@ -130,7 +130,7 @@ Novara is for teams of roughly 3–12 students. One profile belongs to one team 
 
 ## 8. Experience and content requirements
 
-- Calm paper/navy/gold visual language, generous space, serif display type, editorial numerals.
+- Calm paper/navy/gold visual language, generous space, serif display type, tabular numerals.
 - Optional midnight theme; respects saved preference.
 - No flashing, parallax, or scroll hijacking. Reveal motion is subtle and disabled under prefers-reduced-motion.
 - Empty states explain the next action. Errors are plain language and preserve input.
@@ -213,11 +213,11 @@ Admin
 
 ## 11. Free hosting
 
-- **Frontend:** Vercel Hobby, static Vite build.
+- **Frontend:** GitHub Pages, static Vite build.
 - **Auth, Postgres, Storage, Realtime:** Supabase Free.
 - **Email:** Supabase auth email limits for the MVP; Resend free tier later.
 - **Files:** Supabase Storage private bucket within the free allowance.
-- **Monitoring:** Vercel logs + Supabase logs; no paid APM required.
+- **Monitoring:** GitHub Actions logs + Supabase logs; no paid APM required.
 - **Cost guardrails:** paginate ledgers, cap evidence uploads at 5 MB, archive closed sprints, keep realtime channels scoped per team.
 
 ## 12. Risks and mitigations
