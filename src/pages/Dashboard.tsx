@@ -88,17 +88,69 @@ const navGroups: { labelKey: CopyKey; items: { id: Tab; labelKey: CopyKey; icon:
   },
 ];
 
-const titleKeys: Record<Tab, { eyebrow?: CopyKey; title?: CopyKey; sub?: CopyKey }> = {
-  overview: {},
-  tasks: { eyebrow: 'eyebrowTasks', title: 'titleTasks', sub: 'subTasks' },
-  discover: { eyebrow: 'eyebrowDiscover', title: 'titleDiscover', sub: 'subDiscover' },
-  team: { eyebrow: 'eyebrowTeams', title: 'titleTeams', sub: 'subTeams' },
-  sprints: { eyebrow: 'eyebrowHackathons', title: 'titleHackathons', sub: 'subHackathons' },
-  scoreboard: { eyebrow: 'eyebrowLeaderboard', title: 'titleLeaderboard', sub: 'subLeaderboard' },
-  profile: { eyebrow: 'eyebrowProfile', title: 'titleProfile', sub: 'subProfile' },
-  notifications: { eyebrow: 'eyebrowAlerts', title: 'titleAlerts', sub: 'subAlerts' },
-  admin: { eyebrow: 'eyebrowAdmin', title: 'titleAdmin', sub: 'subAdmin' },
+const tabTitleKey: Partial<Record<Tab, CopyKey>> = {
+  tasks: 'titleTasks',
+  discover: 'titleDiscover',
+  team: 'titleTeams',
+  sprints: 'titleHackathons',
+  scoreboard: 'titleLeaderboard',
+  profile: 'titleProfile',
+  notifications: 'titleAlerts',
+  admin: 'titleAdmin',
 };
+
+const ROADMAP_TRACKS: Record<string, { label: string; steps: { title: string; hours: number; resource?: string }[] }> = {
+  frontend: {
+    label: 'Frontend systems',
+    steps: [
+      { title: 'Layout primitives and spacing scales', hours: 3, resource: 'Every Layout, chapters 1–2' },
+      { title: 'Accessible form patterns', hours: 4, resource: 'MDN forms guide' },
+      { title: 'Design tokens in CSS', hours: 2, resource: 'Novara design notes' },
+      { title: 'State that survives a refresh', hours: 3, resource: 'React docs' },
+      { title: 'Ship one reviewed surface', hours: 6, resource: 'Sprint board' },
+    ],
+  },
+  backend: {
+    label: 'Backend and data',
+    steps: [
+      { title: 'Model the domain before the tables', hours: 3, resource: 'Supabase schema guide' },
+      { title: 'Row-level security from day one', hours: 4, resource: 'Supabase RLS guide' },
+      { title: 'Write the audit trail first', hours: 3, resource: 'Decision log' },
+      { title: 'Idempotent endpoints', hours: 4 },
+      { title: 'Ship one reviewed endpoint', hours: 6, resource: 'Sprint board' },
+    ],
+  },
+  product: {
+    label: 'Product thinking',
+    steps: [
+      { title: 'Write a one-page problem brief', hours: 2 },
+      { title: 'Run three student interviews', hours: 4 },
+      { title: 'Define the smallest shippable slice', hours: 2 },
+      { title: 'Instrument the outcome', hours: 3 },
+      { title: 'Run a retrospective with evidence', hours: 3, resource: 'Retro board' },
+    ],
+  },
+  research: {
+    label: 'Research and discovery',
+    steps: [
+      { title: 'Frame the question without a solution', hours: 2 },
+      { title: 'Recruit five representative students', hours: 3 },
+      { title: 'Synthesise without flattening people', hours: 4 },
+      { title: 'Turn findings into one decision', hours: 2 },
+      { title: 'Present evidence to the team', hours: 3 },
+    ],
+  },
+};
+
+function downloadFile(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 const nextDue = (recurrence: Task['recurrence'], dueDate?: string) => {
   const date = dueDate ? new Date(dueDate + 'T12:00:00') : new Date();
@@ -433,6 +485,14 @@ export default function Dashboard() {
     updateTask(selected.id, { comments: [...selected.comments, comment] });
   }
 
+  function commitProfile(updated: Profile) {
+    commit({
+      ...state,
+      users: state.users.map((user) => (user.id === updated.id ? updated : user)),
+      currentUser: updated,
+    });
+  }
+
   async function saveProfile(patch: Partial<Profile>) {
     // Whitelist safe user-editable fields (prevent role/id mass assignment)
     const safePatch: Partial<Profile> = {
@@ -443,8 +503,7 @@ export default function Dashboard() {
       ...(patch.goals !== undefined ? { goals: patch.goals } : {}),
     };
     await updateProfile(safePatch);
-    const updated = { ...profile!, ...safePatch };
-    commit({ ...state, users: state.users.map((user) => (user.id === updated.id ? updated : user)), currentUser: updated });
+    commitProfile({ ...profile!, ...safePatch });
   }
 
   function kudos(member: Profile) {
@@ -503,14 +562,8 @@ export default function Dashboard() {
       ['Date', 'Member', 'Action', 'Points', 'Reason', 'Actor'],
       ...state.audit.map((entry) => [entry.createdAt, entry.subjectName, entry.action, String(entry.delta), entry.reason, entry.actorName]),
     ];
-    const csv = rows.map((row) => row.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(',')).join(String.fromCharCode(10));
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'novara-progress-report.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+    const csv = rows.map((row) => row.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(',')).join('\n');
+    downloadFile('novara-progress-report.csv', csv, 'text/csv;charset=utf-8');
   }
 
   function addFocus(minutes: number) {
@@ -528,13 +581,12 @@ export default function Dashboard() {
   async function handleConnectGitHub(handle: string, repos: string[]) {
     const res = await connectGitHub(handle, repos);
     if (!res.error) {
-      const updated: Profile = {
+      commitProfile({
         ...profile!,
         githubHandle: handle.trim().replace(/^@/, ''),
         githubConnectedAt: new Date().toISOString(),
         githubRepos: repos,
-      };
-      commit({ ...state, users: state.users.map((user) => (user.id === updated.id ? updated : user)), currentUser: updated });
+      });
     }
     return res;
   }
@@ -542,8 +594,7 @@ export default function Dashboard() {
   async function handleDisconnectGitHub() {
     const res = await disconnectGitHub();
     if (!res.error) {
-      const updated: Profile = { ...profile!, githubHandle: undefined, githubConnectedAt: undefined, githubRepos: [] };
-      commit({ ...state, users: state.users.map((user) => (user.id === updated.id ? updated : user)), currentUser: updated });
+      commitProfile({ ...profile!, githubHandle: undefined, githubConnectedAt: undefined, githubRepos: [] });
     }
     return res;
   }
@@ -666,13 +717,11 @@ export default function Dashboard() {
       scoreLedger: state.audit.filter((entry) => entry.subjectId === profile!.id),
       supportCases: state.supportCases.filter((item) => item.authorId === profile!.id),
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'novara-' + (profile!.githubHandle || profile!.id) + '-export.json';
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadFile(
+      'novara-' + (profile!.githubHandle || profile!.id) + '-export.json',
+      JSON.stringify(payload, null, 2),
+      'application/json;charset=utf-8',
+    );
   }
 
   function createSupportCase(draft: { kind: SupportCase['kind']; subject: string; details: string }) {
@@ -856,144 +905,116 @@ export default function Dashboard() {
     commit({ ...state, sprints, audit, notifications });
   }
 
-function createRoadmap(track: string, goal: string) {
- const tracks: Record<string, { title: string; hours: number; resource?: string }[]> = {
- frontend: [
-   { title: 'Layout primitives and spacing scales', hours: 3, resource: 'Every Layout, chapters 1–2' },
-   { title: 'Accessible form patterns', hours: 4, resource: 'MDN forms guide' },
-   { title: 'Design tokens in CSS', hours: 2, resource: 'Novara design notes' },
-   { title: 'State that survives a refresh', hours: 3, resource: 'React docs' },
-   { title: 'Ship one reviewed surface', hours: 6, resource: 'Sprint board' },
- ],
- backend: [
-   { title: 'Model the domain before the tables', hours: 3, resource: 'Supabase schema guide' },
-   { title: 'Row-level security from day one', hours: 4, resource: 'Supabase RLS guide' },
-   { title: 'Write the audit trail first', hours: 3, resource: 'Decision log' },
-   { title: 'Idempotent endpoints', hours: 4 },
-   { title: 'Ship one reviewed endpoint', hours: 6, resource: 'Sprint board' },
- ],
- product: [
-   { title: 'Write a one-page problem brief', hours: 2 },
-   { title: 'Run three student interviews', hours: 4 },
-   { title: 'Define the smallest shippable slice', hours: 2 },
-   { title: 'Instrument the outcome', hours: 3 },
-   { title: 'Run a retrospective with evidence', hours: 3, resource: 'Retro board' },
- ],
- research: [
-   { title: 'Frame the question without a solution', hours: 2 },
-   { title: 'Recruit five representative students', hours: 3 },
-   { title: 'Synthesise without flattening people', hours: 4 },
-   { title: 'Turn findings into one decision', hours: 2 },
-   { title: 'Present evidence to the team', hours: 3 },
- ],
- };
- const labels: Record<string, string> = { frontend: 'Frontend systems', backend: 'Backend and data', product: 'Product thinking', research: 'Research and discovery' };
- const roadmap: Roadmap = {
- id: uid('rm'),
- ownerId: profile!.id,
- track: labels[track] ?? 'Frontend systems',
- goal: goal.trim(),
- createdAt: new Date().toISOString(),
- steps: (tracks[track] ?? tracks.frontend).map((step) => ({ id: uid('step'), ...step, done: false })),
- };
- commit({ ...state, roadmaps: [roadmap, ...state.roadmaps] });
-}
+  function createRoadmap(track: string, goal: string) {
+    const chosen = ROADMAP_TRACKS[track] ?? ROADMAP_TRACKS.frontend;
+    const roadmap: Roadmap = {
+      id: uid('rm'),
+      ownerId: profile!.id,
+      track: chosen.label,
+      goal: goal.trim(),
+      createdAt: new Date().toISOString(),
+      steps: chosen.steps.map((step) => ({ id: uid('step'), ...step, done: false })),
+    };
+    commit({ ...state, roadmaps: [roadmap, ...state.roadmaps] });
+  }
 
-function toggleRoadmapStep(stepId: string) {
- const roadmap = state.roadmaps.find((item) => item.ownerId === profile!.id);
- if (!roadmap) return;
- const step = roadmap.steps.find((item) => item.id === stepId);
- if (!step) return;
- const completing = !step.done;
- const alreadyAwarded =
-   Boolean(step.awarded) ||
-   state.audit.some(
-     (entry) =>
-       entry.subjectId === profile!.id &&
-       entry.action === 'roadmap_milestone' &&
-       entry.reason.includes(step.title),
-   );
- const shouldAward = completing && !alreadyAwarded;
- const nextRoadmap: Roadmap = {
- ...roadmap,
- steps: roadmap.steps.map((item) =>
-   item.id === stepId
-     ? {
-         ...item,
-         done: completing,
-         awarded: item.awarded || shouldAward,
-         completedAt: completing ? new Date().toISOString() : undefined,
-       }
-     : item,
- ),
- };
- const roadmaps = state.roadmaps.map((item) => (item.id === roadmap.id ? nextRoadmap : item));
- const audit = shouldAward
- ? [auditEntry({ action: 'roadmap_milestone', subject: profile!, delta: 5, reason: roadmap.track + ' · completed “' + step.title + '”' }), ...state.audit]
- : state.audit;
- commit({ ...state, roadmaps, audit });
-}
+  function toggleRoadmapStep(stepId: string) {
+    const roadmap = state.roadmaps.find((item) => item.ownerId === profile!.id);
+    if (!roadmap) return;
+    const step = roadmap.steps.find((item) => item.id === stepId);
+    if (!step) return;
+    const completing = !step.done;
+    const alreadyAwarded =
+      Boolean(step.awarded) ||
+      state.audit.some(
+        (entry) =>
+          entry.subjectId === profile!.id &&
+          entry.action === 'roadmap_milestone' &&
+          entry.reason.includes(step.title),
+      );
+    const shouldAward = completing && !alreadyAwarded;
+    const nextRoadmap: Roadmap = {
+      ...roadmap,
+      steps: roadmap.steps.map((item) =>
+        item.id === stepId
+          ? {
+              ...item,
+              done: completing,
+              awarded: item.awarded || shouldAward,
+              completedAt: completing ? new Date().toISOString() : undefined,
+            }
+          : item,
+      ),
+    };
+    const roadmaps = state.roadmaps.map((item) => (item.id === roadmap.id ? nextRoadmap : item));
+    const audit = shouldAward
+      ? [auditEntry({ action: 'roadmap_milestone', subject: profile!, delta: 5, reason: roadmap.track + ' · completed “' + step.title + '”' }), ...state.audit]
+      : state.audit;
+    commit({ ...state, roadmaps, audit });
+  }
 
-function createRetro(draft: { keep: string; drop: string; try: string; action: string }) {
- const retro: Retro = {
- id: uid('retro'),
- authorId: profile!.id,
- authorName: profile!.fullName,
- sprintId: state.sprints.find((sprint) => sprint.status === 'live')?.id,
- keep: draft.keep.trim(),
- drop: draft.drop.trim(),
- try: draft.try.trim(),
- actions: draft.action.trim()
-   ? [{ id: uid('ra'), text: draft.action.trim(), ownerId: profile!.id, ownerName: profile!.fullName, done: false }]
-   : [],
- createdAt: new Date().toISOString(),
- };
- commit({ ...state, retros: [retro, ...state.retros] });
-}
+  function createRetro(draft: { keep: string; drop: string; try: string; action: string }) {
+    const retro: Retro = {
+      id: uid('retro'),
+      authorId: profile!.id,
+      authorName: profile!.fullName,
+      sprintId: state.sprints.find((sprint) => sprint.status === 'live')?.id,
+      keep: draft.keep.trim(),
+      drop: draft.drop.trim(),
+      try: draft.try.trim(),
+      actions: draft.action.trim()
+        ? [{ id: uid('ra'), text: draft.action.trim(), ownerId: profile!.id, ownerName: profile!.fullName, done: false }]
+        : [],
+      createdAt: new Date().toISOString(),
+    };
+    commit({ ...state, retros: [retro, ...state.retros] });
+  }
 
-function toggleRetroAction(retroId: string, actionId: string) {
- commit({
- ...state,
- retros: state.retros.map((retro) => (retro.id === retroId
- ? { ...retro, actions: retro.actions.map((action) => (action.id === actionId ? { ...action, done: !action.done } : action)) }
- : retro)),
- });
-}
+  function toggleRetroAction(retroId: string, actionId: string) {
+    commit({
+      ...state,
+      retros: state.retros.map((retro) =>
+        retro.id === retroId
+          ? { ...retro, actions: retro.actions.map((action) => (action.id === actionId ? { ...action, done: !action.done } : action)) }
+          : retro,
+      ),
+    });
+  }
 
-function announce(draft: { title: string; body: string; tier: Announcement['tier'] }) {
-  if (!canPostAnnouncement(profile!).allowed) return;
-  const item: Announcement = {
- id: uid('an'),
- authorId: profile!.id,
- authorName: profile!.fullName,
- title: draft.title.trim(),
- body: draft.body.trim(),
- tier: draft.tier,
- createdAt: new Date().toISOString(),
- };
- const notifications = members
-   .filter((member) => member.id !== profile!.id)
-   .map((member) => notify(member.id, 'Announcement: ' + item.title, item.body, 'system'));
- commit({ ...state, announcements: [item, ...state.announcements], notifications: [...notifications, ...state.notifications] });
-}
+  function announce(draft: { title: string; body: string; tier: Announcement['tier'] }) {
+    if (!canPostAnnouncement(profile!).allowed) return;
+    const item: Announcement = {
+      id: uid('an'),
+      authorId: profile!.id,
+      authorName: profile!.fullName,
+      title: draft.title.trim(),
+      body: draft.body.trim(),
+      tier: draft.tier,
+      createdAt: new Date().toISOString(),
+    };
+    const notifications = members
+      .filter((member) => member.id !== profile!.id)
+      .map((member) => notify(member.id, 'Announcement: ' + item.title, item.body, 'system'));
+    commit({ ...state, announcements: [item, ...state.announcements], notifications: [...notifications, ...state.notifications] });
+  }
 
-function createPortfolioItem(draft: { title: string; summary: string; skills: string; link: string }) {
- const item: PortfolioItem = {
- id: uid('pf'),
- ownerId: profile!.id,
- title: draft.title.trim(),
- summary: draft.summary.trim(),
- skills: draft.skills.split(',').map((skill) => skill.trim()).filter(Boolean),
- link: draft.link.trim() || undefined,
- createdAt: new Date().toISOString(),
- };
- commit({ ...state, portfolio: [item, ...state.portfolio] });
-}
+  function createPortfolioItem(draft: { title: string; summary: string; skills: string; link: string }) {
+    const item: PortfolioItem = {
+      id: uid('pf'),
+      ownerId: profile!.id,
+      title: draft.title.trim(),
+      summary: draft.summary.trim(),
+      skills: draft.skills.split(',').map((skill) => skill.trim()).filter(Boolean),
+      link: draft.link.trim() || undefined,
+      createdAt: new Date().toISOString(),
+    };
+    commit({ ...state, portfolio: [item, ...state.portfolio] });
+  }
 
   const notifications = state.notifications.filter((item) => item.userId === profile.id);
- const myRoadmap = state.roadmaps.find((roadmap) => roadmap.ownerId === profile.id);
- const myPortfolio = state.portfolio.filter((item) => item.ownerId === profile.id);
- const myMentorship = state.mentorship.filter((note) => note.mentorId === profile.id || note.menteeId === profile.id);
+  const myRoadmap = state.roadmaps.find((roadmap) => roadmap.ownerId === profile.id);
+  const myPortfolio = state.portfolio.filter((item) => item.ownerId === profile.id);
+  const myMentorship = state.mentorship.filter((note) => note.mentorId === profile.id || note.menteeId === profile.id);
 
   async function handleModalGitHubAuthorize(input: { handle: string; fullName: string }) {
     setGhBusy(true);
@@ -1010,7 +1031,7 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
     setGhModalOpen(false);
   }
 
-  const activeTitle = titleKeys[tab];
+  const activeTitleKey = tabTitleKey[tab];
 
   return (
     <div className="app-shell">
@@ -1061,7 +1082,7 @@ function createPortfolioItem(draft: { title: string; summary: string; skills: st
         <header className="topbar">
           <div className="topbar-title">
             <span className="tiny muted">{profile.team ?? t('brandName')}</span>
-            <strong>{activeTitle.title ? t(activeTitle.title) : t('navWorkspace')}</strong>
+            <strong>{activeTitleKey ? t(activeTitleKey) : t('navWorkspace')}</strong>
           </div>
           <div className="topbar-actions">
             <button
