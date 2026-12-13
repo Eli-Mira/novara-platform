@@ -1,3 +1,4 @@
+import sql0005 from '../../supabase/migrations/0005_review_loop_fixes.sql?raw';
 import { describe, expect, it } from 'vitest';
 import {
   badgesFor,
@@ -77,6 +78,11 @@ describe('streakFor', () => {
     expect(streakFor(tasks, 'u1')).toBeGreaterThanOrEqual(2);
   });
   it('is zero when nothing is completed', () => expect(streakFor([], 'u1')).toBe(0));
+  it('excludes reopened tasks whose status is no longer done', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const reopened: Task = { ...baseTask, status: 'in_progress', completedAt: today + 'T10:00:00.000Z' };
+    expect(streakFor([reopened], 'u1')).toBe(0);
+  });
 });
 
 describe('kudosGivenThisWeek', () => {
@@ -184,5 +190,63 @@ describe('multi-factor scoring and hackathons', () => {
     expect(rows[0].member.id).toBe('u2');
     expect(rows[0].avgDifficulty).toBe(5);
     expect(rows[0].avgUniqueness).toBe(5);
+  });
+
+  it('keeps TypeScript rewardFor in strict parity with PostgreSQL task_points_v2', () => {
+    const sql = sql0005;
+    expect(sql).toContain(`least(\n    ${MAX_TASK_REWARD},`);
+    expect(sql).toContain("when 'urgent' then 20 when 'high' then 15 when 'medium' then 10 else 5 end");
+    expect(sql).toContain('greatest(0, least(4, p_difficulty - 1)) * 3');
+    expect(sql).toContain('greatest(0, least(4, p_effort - 1)) * 2');
+    expect(sql).toContain('greatest(0, least(4, p_uniqueness - 1)) * 3');
+    expect(sql).toContain('case when has_evidence then 3 else 0 end');
+    expect(sql).toContain('case when has_github_proof then 4 else 0 end');
+    expect(sql).toContain('case when on_time then 5 else 0 end');
+
+    // Mirror SQL expression over boundary combinations and verify exact equality with rewardFor
+    const sqlFormula = (
+      p: 'low' | 'medium' | 'high' | 'urgent',
+      d: number | undefined,
+      e: number | undefined,
+      u: number | undefined,
+      ev: boolean,
+      gh: boolean,
+      ot: boolean,
+    ) =>
+      Math.min(
+        65,
+        ({ urgent: 20, high: 15, medium: 10, low: 5 }[p]
+          + (d !== undefined ? Math.max(0, Math.min(4, d - 1)) * 3 : 0)
+          + (e !== undefined ? Math.max(0, Math.min(4, e - 1)) * 2 : 0)
+          + (u !== undefined ? Math.max(0, Math.min(4, u - 1)) * 3 : 0)
+          + (ev ? 3 : 0)
+          + (gh ? 4 : 0)
+          + (ot ? 5 : 0)
+          + 3),
+      );
+
+    const cases: Array<['low' | 'medium' | 'high' | 'urgent', 1 | 3 | 5 | undefined, 1 | 3 | 5 | undefined, 1 | 3 | 5 | undefined, boolean, boolean, boolean]> = [
+      ['low', undefined, undefined, undefined, false, false, false],
+      ['medium', 1, 1, 1, true, false, true],
+      ['high', 3, 4 as 3, 5, true, true, true],
+      ['urgent', 5, 5, 5, true, true, true],
+    ];
+
+    for (const [priority, difficulty, effort, uniqueness, hasEv, hasGh, onTime] of cases) {
+      const ts = rewardFor(
+        {
+          ...baseTask,
+          priority,
+          difficulty,
+          effort,
+          uniqueness,
+          evidence: hasEv ? 'PR #1' : undefined,
+          githubRepoUrl: hasGh ? 'https://github.com/Eli-Mira/novara-platform' : undefined,
+          dueDate: onTime ? '2099-01-01' : '2000-01-01',
+        },
+        true,
+      );
+      expect(ts.total).toBe(sqlFormula(priority, difficulty, effort, uniqueness, hasEv, hasGh, onTime));
+    }
   });
 });

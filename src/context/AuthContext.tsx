@@ -10,10 +10,11 @@ import {
 import type { User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 import { loadDemo, saveDemo, uid } from '../lib/demoStore';
+import { publicWriteLimiter } from '../lib/rateLimit';
 import { validGitHubHandle } from '../lib/validation';
 import type { Profile, Role } from '../types';
 
-const PROFILE_KEY = 'novara_profile_v1';
+const PROFILE_KEY = supabaseConfigured ? 'novara_profile_v1_sb' : 'novara_profile_v1_demo';
 
 type AuthMode = 'demo' | 'supabase';
 
@@ -190,6 +191,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string): Promise<AuthResult> => {
       const cleanEmail = email.trim().toLowerCase();
+      const limit = publicWriteLimiter.consume('signin:' + cleanEmail);
+      if (!limit.allowed) {
+        return { error: 'Too many sign-in attempts. Please wait a minute and try again.' };
+      }
 
       if (mode === 'demo') {
         const state = loadDemo();
@@ -218,6 +223,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = useCallback(
     async (input: { email: string; password: string; fullName: string }): Promise<AuthResult> => {
       const cleanEmail = input.email.trim().toLowerCase();
+      const limit = publicWriteLimiter.consume('signup:' + cleanEmail);
+      if (!limit.allowed) {
+        return { error: 'Too many sign-up attempts. Please wait a minute and try again.' };
+      }
       const fullName = input.fullName.trim() || 'Student';
 
       if (mode === 'demo') {
@@ -319,13 +328,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (mode === 'demo') {
         const state = loadDemo();
-        // Prevent post-onboarding role escalation even in local demo mode
-        const { id: _ignoreId, role: requestedRole, ...safePatch } = patch;
-        const allowRoleChange = !profile.onboarded && requestedRole !== undefined;
+        // Prevent post-onboarding role or team escalation even in local demo mode
+        const { id: _ignoreId, role: requestedRole, team: requestedTeam, ...safePatch } = patch;
+        const allowOnboardingFields = !profile.onboarded;
         const updated: Profile = {
           ...profile,
           ...safePatch,
-          ...(allowRoleChange ? { role: requestedRole } : {}),
+          ...(allowOnboardingFields && requestedRole !== undefined ? { role: requestedRole } : {}),
+          ...(allowOnboardingFields && requestedTeam !== undefined ? { team: requestedTeam } : {}),
         };
         const next = {
           ...state,

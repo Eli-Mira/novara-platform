@@ -1263,7 +1263,7 @@ body { background-image: radial-gradient(900px 500px at 100% -10%, rgba(247, 181
   gap: 16px;
 }
 .public-metrics strong { display: block; font-family: var(--serif); font-size: 2rem; color: var(--golden); font-variant-numeric: tabular-nums; }
-.public-metrics span { font-size: 0.78rem; color: rgba(253, 255, 255, 0.72); }
+.public-metrics span { font-size: 0.8rem; color: rgba(247, 249, 252, 0.86); font-weight: 500; }
 .scroll-cue {
   display: inline-flex;
   align-items: center;

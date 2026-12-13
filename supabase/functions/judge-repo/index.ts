@@ -152,12 +152,20 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'Invalid repository identifier.' }), { status: 400, headers: corsHeaders() });
   }
 
-  // Require an explicitly linked GitHub handle matching the repository owner (blocks claiming others' repos)
-  const { data: prof } = await admin.from('profiles').select('github_handle').eq('id', userId).maybeSingle();
+  // Verify repo ownership strictly against the immutable OAuth-verified GitHub identity
+  // (never trust mutable user_metadata or profiles.github_handle — fail closed if unverified)
   const [owner, repoName] = fullName.split('/');
-  if (!prof?.github_handle || prof.github_handle.toLowerCase() !== owner.toLowerCase()) {
+  const ghIdentity = (userData.user.identities ?? []).find((id: { provider?: string }) => id.provider === 'github') as
+    | { identity_data?: { user_name?: string; preferred_username?: string } }
+    | undefined;
+  const verifiedGitHubLogin =
+    ghIdentity?.identity_data?.user_name ?? ghIdentity?.identity_data?.preferred_username ?? '';
+
+  if (!verifiedGitHubLogin || verifiedGitHubLogin.toLowerCase() !== owner.toLowerCase()) {
     return new Response(
-      JSON.stringify({ error: 'Connect your GitHub handle first; you can only submit repositories you own.' }),
+      JSON.stringify({
+        error: 'Sign in with GitHub OAuth to verify repository ownership; you can only submit repositories you own.',
+      }),
       { status: 403, headers: corsHeaders() },
     );
   }

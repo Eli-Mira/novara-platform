@@ -217,6 +217,7 @@ export interface RoadmapStep {
   hours: number;
   resource?: string;
   done: boolean;
+  awarded?: boolean;
   completedAt?: string;
 }
 

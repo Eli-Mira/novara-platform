@@ -275,7 +275,11 @@ export default function Dashboard() {
       ...(allowRatingPatch && reqUniqueness !== undefined ? { uniqueness: reqUniqueness } : {}),
       ...(nextStatus ? { status: nextStatus as TaskStatus } : {}),
       updatedAt: now,
-      ...(nextStatus === 'done' && original.status !== 'done' ? { completedAt: now } : {}),
+      ...(nextStatus === 'done' && original.status !== 'done'
+        ? { completedAt: now }
+        : nextStatus && nextStatus !== 'done'
+          ? { completedAt: undefined }
+          : {}),
     };
 
     let tasks = state.tasks.map((task) => (task.id === id ? updated : task));
@@ -774,6 +778,8 @@ export default function Dashboard() {
   }) {
     const target = state.sprints.find((item) => item.id === draft.sprintId);
     if (!target || target.status === 'closed') return;
+    // Enforce one submission per student per hackathon
+    if (target.submissions.some((entry) => entry.authorId === profile!.id)) return;
     const submission: SprintSubmission = {
       id: uid('sub'),
       authorId: profile!.id,
@@ -899,12 +905,30 @@ function toggleRoadmapStep(stepId: string) {
  const step = roadmap.steps.find((item) => item.id === stepId);
  if (!step) return;
  const completing = !step.done;
+ const alreadyAwarded =
+   Boolean(step.awarded) ||
+   state.audit.some(
+     (entry) =>
+       entry.subjectId === profile!.id &&
+       entry.action === 'roadmap_milestone' &&
+       entry.reason.includes(step.title),
+   );
+ const shouldAward = completing && !alreadyAwarded;
  const nextRoadmap: Roadmap = {
  ...roadmap,
- steps: roadmap.steps.map((item) => (item.id === stepId ? { ...item, done: completing, completedAt: completing ? new Date().toISOString() : undefined } : item)),
+ steps: roadmap.steps.map((item) =>
+   item.id === stepId
+     ? {
+         ...item,
+         done: completing,
+         awarded: item.awarded || shouldAward,
+         completedAt: completing ? new Date().toISOString() : undefined,
+       }
+     : item,
+ ),
  };
  const roadmaps = state.roadmaps.map((item) => (item.id === roadmap.id ? nextRoadmap : item));
- const audit = completing
+ const audit = shouldAward
  ? [auditEntry({ action: 'roadmap_milestone', subject: profile!, delta: 5, reason: roadmap.track + ' · completed “' + step.title + '”' }), ...state.audit]
  : state.audit;
  commit({ ...state, roadmaps, audit });

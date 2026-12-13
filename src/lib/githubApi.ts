@@ -35,7 +35,20 @@ export interface RepoInspection {
   readmeExcerpt: string;
 }
 
+const MAX_CACHE_ENTRIES = 20;
+const CACHE_TTL_MS = 120_000;
 const repoCache = new Map<string, { etag?: string; fetchedAt: number; repos: GitHubRepo[] }>();
+
+function pruneRepoCache(now = Date.now()) {
+  for (const [k, v] of repoCache) {
+    if (now - v.fetchedAt > CACHE_TTL_MS * 5) repoCache.delete(k);
+  }
+  while (repoCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = repoCache.keys().next().value;
+    if (!oldestKey) break;
+    repoCache.delete(oldestKey);
+  }
+}
 
 function safeHttpsUrl(value?: string | null): string | undefined {
   if (!value) return undefined;
@@ -124,6 +137,7 @@ export async function fetchUserRepos(
 
     const rawList = (await res.json()) as RawGitHubRepo[];
     const repos = rawList.filter((item) => !item.private).map(mapRepo);
+    pruneRepoCache();
     repoCache.set(key, {
       etag: res.headers.get('etag') ?? undefined,
       fetchedAt: Date.now(),

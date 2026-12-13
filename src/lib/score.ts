@@ -97,7 +97,7 @@ const localDayKey = (date: Date) => {
 export function streakFor(tasks: Task[], userId: string) {
   const days = new Set(
     tasks
-      .filter((task) => task.assigneeId === userId && task.completedAt)
+      .filter((task) => task.assigneeId === userId && task.status === 'done' && task.completedAt)
       .map((task) => localDayKey(new Date(task.completedAt!))),
   );
   if (days.size === 0) return 0;

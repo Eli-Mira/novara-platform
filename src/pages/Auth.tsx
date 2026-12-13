@@ -141,10 +141,11 @@ function Onboarding() {
           <>
             <h1>{t('step3Title')}</h1>
             <p className="lede">{t('step3Lede')}</p>
-            {error && <div className="alert">{error}</div>}
-            <div className="choice-row">
+            {error && <div className="alert" role="alert">{error}</div>}
+            <div className="choice-row" role="group" aria-label={t('step3Title')}>
               <button
                 type="button"
+                aria-pressed={role === 'member'}
                 className={'choice' + (role === 'member' ? ' selected' : '')}
                 onClick={() => setRole('member')}
               >
@@ -154,6 +155,7 @@ function Onboarding() {
               {mode === 'demo' && (
                 <button
                   type="button"
+                  aria-pressed={role === 'lead'}
                   className={'choice' + (role === 'lead' ? ' selected' : '')}
                   onClick={() => setRole('lead')}
                 >
@@ -164,6 +166,7 @@ function Onboarding() {
               {isFirstAccount && (
                 <button
                   type="button"
+                  aria-pressed={role === 'admin'}
                   className={'choice' + (role === 'admin' ? ' selected' : '')}
                   onClick={() => setRole('admin')}
                 >
