@@ -59,7 +59,7 @@ export function canAdjustScore(actor: Profile): PermissionResult {
     : deny('Score adjustments are an audited admin action.');
 }
 
-export function canRemoveMember(actor: Profile): PermissionResult {
+export function canRemoveMember(_actor: Profile): PermissionResult {
   return deny('No score or absence removes a student. Escalate to a recovery plan and admin review.');
 }
 

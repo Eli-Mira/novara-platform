@@ -254,7 +254,6 @@ p { margin: 0; }
 .side-user span { display: block; font-size: 0.72rem; color: rgba(253, 255, 255, 0.55); }
 
 .main { min-width: 0; padding: 28px 34px 60px; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 30px; }
 .topbar h1 { font-family: var(--serif); font-size: clamp(1.9rem, 2.6vw, 2.6rem); font-weight: 400; line-height: 1.05; }
 .topbar .sub { margin-top: 6px; color: var(--muted); font-size: 0.9rem; }
 .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -268,21 +267,11 @@ p { margin: 0; }
 .stat .l { margin-top: 8px; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .stat.accent { background: linear-gradient(150deg, rgba(247, 181, 56, 0.2), rgba(255, 253, 248, 0.9)); }
 
-.panel { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
 .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .panel-head h2 { font-size: 1.28rem; font-family: var(--serif); font-weight: 400; }
 .panel-head p { color: var(--muted); font-size: 0.84rem; margin-top: 4px; }
 
 /* ---------- Tasks ---------- */
-.board { display: grid; grid-template-columns: repeat(5, minmax(185px, 1fr)); gap: 12px; align-items: start; }
-.column { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-height: 160px; }
-.column-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 10px; }
-.column-head strong { font-size: 0.76rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
-.count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: rgba(8, 51, 93, 0.08); display: grid; place-items: center; font-size: 0.7rem; color: var(--blue); }
-.task-card { background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 9px; box-shadow: 0 1px 0 rgba(8, 51, 93, 0.04); transition: transform var(--fast) var(--out), border-color var(--fast) ease; }
-.task-card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
-.task-card h3 { font-size: 0.9rem; line-height: 1.35; font-weight: 500; margin-bottom: 6px; }
-.task-card p { font-size: 0.79rem; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .task-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 99px; font-size: 0.66rem; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid var(--line); color: var(--muted); }
 .badge.low { color: #4a6b57; border-color: rgba(74, 107, 87, 0.3); background: rgba(74, 107, 87, 0.06); }
@@ -580,11 +569,7 @@ body { background-image: radial-gradient(900px 500px at 100% -10%, rgba(247, 181
 .chip-row { display: flex; flex-wrap: wrap; gap: 7px; }
 .chip-row .chip { cursor: pointer; text-transform: none; letter-spacing: 0.01em; font-size: 0.75rem; padding: 6px 13px; }
 .chip-row .chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.board { display: grid; grid-template-columns: repeat(5, minmax(200px, 1fr)); gap: 12px; align-items: start; overflow-x: auto; padding-bottom: 10px; }
 .board::-webkit-scrollbar { height: 6px; }
-.column { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 10px; min-height: 180px; }
-.column-head { display: flex; align-items: center; justify-content: space-between; padding: 3px 4px 11px; }
-.column-head strong { font-size: 0.67rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 7px; }
 .column-head strong::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }
 .column.todo .column-head strong::before { background: var(--muted); }
 .column.in_progress .column-head strong::before { background: var(--teal); }
@@ -859,14 +844,10 @@ body { background-image: radial-gradient(900px 500px at 100% -10%, rgba(247, 181
  .nav-item { flex: 1 0 auto; flex-direction: column; gap: 3px; min-height: 48px; padding: 5px 8px; font-size: 0.6rem; border-radius: 8px; white-space: nowrap; justify-content: center; }
  .nav-icon { display: block; font-size: 1rem; }
  .nav-badge { position: absolute; top: 2px; right: 6px; margin: 0; min-width: 15px; height: 15px; font-size: 0.55rem; }
- .theme-side { display: grid !important; }
  .sidebar-foot { display: flex !important; }
  .topbar { padding: 10px 16px; }
- .topbar .btn, .topbar-actions .icon-btn[aria-label="Toggle dark theme"] { display: none; }
+ .topbar .btn { display: none; }
  .page-head { align-items: flex-start; flex-direction: column; gap: 14px; }
-}
-@media (min-width: 1200px) {
- .theme-side { display: none !important; }
 }
 
 
