@@ -9,9 +9,9 @@ function Gate() {
 
   if (loading) {
     return (
-      <div className="loading">
+      <div className="loading" role="status" aria-live="polite" aria-busy="true">
         <div>
-          <div className="spinner" />
+          <div className="spinner" aria-hidden="true" />
           <p>{t('loading')}</p>
         </div>
       </div>

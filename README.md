@@ -21,7 +21,7 @@ In standalone mode, state is saved locally in the browser (`novara_live_v1`). To
 
 ```bash
 npm run dev      # start local dev server
-npm test         # run 66 Vitest unit tests
+npm test         # run the Vitest unit test suite
 npm run build    # typecheck and build for production
 npm run preview  # preview the production build locally
 ```
