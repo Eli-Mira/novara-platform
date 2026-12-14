@@ -16,7 +16,7 @@ const deny = (reason: string): PermissionResult => ({ allowed: false, reason });
 
 /** Server-side policies must mirror these rules. UI hiding is never authorization. */
 export function canCreateTask(actor: Profile, assigneeId?: string): PermissionResult {
-  if (actor.role === 'admin') return allow('Admins can create support and recovery work when a student needs help.');
+  if (actor.role === 'admin') return allow('Admins can create tasks for any student.');
   if (!assigneeId || assigneeId === actor.id) return allow('Create work for yourself.');
   if (actor.role === 'lead') return allow('Leads can assign work to teammates.');
   return deny('Members create tasks for themselves. Ask a lead to assign team work.');
